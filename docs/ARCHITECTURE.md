@@ -1,0 +1,156 @@
+# System Architecture (`docs/ARCHITECTURE.md`)
+
+## 1. Architectural Pattern
+The system follows a clean, decoupled **Client–Server Layered Architecture** within a single Git repository:
+- **`client/`**: React 18 + Vite JavaScript Single-Page Application (SPA) using Tailwind CSS, selective shadcn/ui primitives, TanStack Query for server-state caching, React Router for role-guarded routing, and Axios for credentialed API requests.
+- **`server/`**: Node.js + Express.js REST API structured into **Routes → Middleware → Controllers → Services → Prisma Data Access**, with dedicated background job runners (`node-cron`) and private local file storage (`server/storage/`).
+- **Database**: MySQL 8.0 managed exclusively through Prisma ORM (`prisma/schema.prisma`) and version-controlled SQL migrations (`prisma/migrations/`).
+
+---
+
+## 2. Target Repository Structure
+```text
+ca-firm-workspace/
+├── .gitignore
+├── README.md
+├── PROJECT_SPEC.md
+├── DEVELOPMENT_STATUS.md
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE_DESIGN.md
+│   ├── API_CONTRACT.md
+│   ├── UI_DESIGN_SYSTEM.md
+│   └── WORKFLOWS.md
+├── postman/
+│   ├── ca-firm-api.postman_collection.json
+│   └── ca-firm-local.postman_environment.json
+├── client/
+│   ├── package.json
+│   ├── vite.config.js
+│   ├── tailwind.config.js
+│   ├── postcss.config.js
+│   ├── index.html
+│   └── src/
+│       ├── main.jsx
+│       ├── App.jsx
+│       ├── api/                  # Axios client, interceptors, endpoint modules
+│       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
+│       ├── layouts/              # AppShell (Admin/Staff), ClientShell, AuthLayout
+│       ├── features/             # Domain feature components & hooks
+│       │   ├── auth/
+│       │   ├── clients/
+│       │   ├── staff/
+│       │   ├── services/
+│       │   ├── filings/
+│       │   ├── documents/
+│       │   ├── tasks/
+│       │   ├── calendar/
+│       │   ├── notifications/
+│       │   ├── analytics/
+│       │   └── audit/
+│       ├── pages/                # Route-level page components
+│       ├── routes/               # ProtectedRoute, RoleRoute, router configuration
+│       └── lib/                  # Formatting, status helpers, Zod schemas, constants
+└── server/
+    ├── package.json
+    ├── .env.example
+    ├── prisma/
+    │   ├── schema.prisma
+    │   ├── migrations/
+    │   └── seed.js               # Explicit development-only optional demo data
+    ├── storage/                  # Private uploaded files (gitignored except .gitkeep)
+    │   ├── documents/
+    │   └── acknowledgements/
+    ├── src/
+    │   ├── index.js              # Server startup, DB check, cron registration, graceful shutdown
+    │   ├── app.js                # Express app factory (exported for Supertest)
+    │   ├── config/               # Env validation (Zod), Prisma singleton, logger, cors, cookies
+    │   ├── middleware/           # auth, authorizeRole, authorizeClientAccess, csrf, validate, rateLimit, errorHandler, upload
+    │   ├── utils/                # AppError, asyncHandler, hash (SHA-256), tokens, csvExport, periodUtils
+    │   ├── jobs/                 # node-cron scheduler (recurring filings, deadline alerts)
+    │   ├── scripts/              # initAdmin.js one-time CLI bootstrap
+    │   └── modules/              # Domain-driven backend modules
+    │       ├── auth/
+    │       ├── users/
+    │       ├── clients/
+    │       ├── staff/
+    │       ├── services/
+    │       ├── checklists/
+    │       ├── filings/
+    │       ├── documents/
+    │       ├── tasks/
+    │       ├── calendar/
+    │       ├── comments/
+    │       ├── notifications/
+    │       ├── analytics/
+    │       └── audit/
+    └── tests/                    # Vitest + Supertest integration & unit tests
+        ├── setup/
+        ├── unit/
+        └── integration/
+```
+
+---
+
+## 3. Backend Module Boundaries
+Each module under `server/src/modules/<domain>/` follows strict separation of concerns:
+1. **`*.routes.js`**: Declares Express routes and attaches ordered middleware (`requireAuth`, `requireRole`, `validate(schema)`, `upload`, `rateLimiter`).
+2. **`*.validation.js`**: Zod schemas for `body`, `params`, and `query` validation.
+3. **`*.controller.js`**: Thin HTTP adapters extracting validated inputs and `req.user`, calling the service layer, and returning standardized JSON responses.
+4. **`*.service.js`**: Business rules, state machine validation, ownership/assignment verification, Prisma `$transaction` orchestration, notification dispatch, and audit log emission.
+
+Cross-module dependencies flow strictly through service exports (never directly importing another module's controller or bypassing authorization checks).
+
+---
+
+## 4. Security Architecture
+### 4.1 Authentication & Session Revocation
+- **Access & Session Model**: On login, the server creates an `AuthSession` row in MySQL (with unique `jti`, `userId`, `expiresAt`, `ipAddress`, `userAgent`, `revokedAt`) and signs a JWT containing `{ sub: userId, role, sid: sessionId, jti }`.
+- **Cookie Storage**: JWT is delivered strictly in an `HttpOnly`, `SameSite=Lax` (or `Strict`), `Secure` (in production HTTPS) cookie (`ca_auth_token`). No JWT is ever stored in `localStorage` or `sessionStorage`.
+- **Verification**: Every protected request validates the JWT signature, loads the `AuthSession` + `User` from MySQL, confirms `revokedAt IS NULL`, `expiresAt > NOW()`, and `user.status === 'ACTIVE'`.
+- **Revocation**: Logout marks `AuthSession.revokedAt = NOW()`. Password changes/resets or Admin deactivation revoke all active sessions for that user immediately.
+
+### 4.2 CSRF Protection
+- Because authentication relies on cookies, state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) are protected via **Double-Submit Cookie + Custom Header Verification**:
+  - Server sets a non-HttpOnly `ca_csrf_token` cookie (or issues one via `GET /api/v1/auth/csrf-token` / login).
+  - Axios automatically reads `ca_csrf_token` and sends it in `X-CSRF-Token`.
+  - Backend middleware verifies constant-time equality between cookie and header on all mutating routes (exempting only initial unauthenticated login/activation/password-reset endpoints if configured with strict `Origin`/`Referer` check, or requiring the CSRF token fetched on app boot).
+
+### 4.3 Authorization (RBAC + Record-Level Ownership)
+Every endpoint enforces two layers:
+1. **Role Guard (`requireRole([...])`)**: Coarse-grained role check (`ADMIN`, `STAFF`, `CLIENT`).
+2. **Scope Guard (Service / Middleware)**:
+   - `ADMIN`: Firm-wide access.
+   - `STAFF`: Verified against `ClientAssignment` (`clientId`, `staffId`, `isActive: true`) or direct assignment on `Task` / `Filing`. Unassigned client records return `403 Forbidden`.
+   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Queries explicitly filter `clientVisible = true` where applicable (e.g., comments).
+
+### 4.4 File Upload & Storage Isolation
+- **Private Storage**: Uploaded documents and filing acknowledgements are stored in `server/storage/documents/` and `server/storage/acknowledgements/` using UUID-based filenames (e.g., `<uuid>.pdf`).
+- **No Static Serving**: `server/storage/` is never mounted via `express.static`.
+- **Upload Validation**:
+  - Multer limits file size (e.g., 15 MB per file) and stores temporarily or streams to validated storage.
+  - Whitelist extensions and MIME types (`.pdf`, `.jpg`, `.jpeg`, `.png`, `.xlsx`, `.xls`, `.csv`, `.docx`, `.doc`, `.txt`, `.zip` only if explicitly permitted—prefer disallowing `.zip`/executables by default unless required; disallow `.exe`, `.js`, `.html`, `.svg`, `.sh`, `.bat`, `.ps1`).
+  - Magic-byte signature check for common types (`PDF`, `PNG`, `JPEG`, `OOXML`) to prevent MIME spoofing.
+- **Duplicate Detection**: Compute `crypto.createHash('sha256')` on file bytes. Check existing active `DocumentVersion` records within the same `clientId` (and optionally same filing/item) to warn or flag exact duplicates while preventing accidental redundant storage or recording duplicate metadata safely.
+- **Authorized Downloads**: `GET /api/v1/documents/:id/download` checks user authorization, reads `storageKey` from DB, sets `Content-Disposition: attachment; filename="..."` (sanitized filename) and `X-Content-Type-Options: nosniff`, and streams the file. Raw filesystem paths are never returned in API JSON responses.
+
+### 4.5 Input Validation, Rate Limiting & Safe Errors
+- **Helmet & CORS**: Strict `cors({ origin: ALLOWED_ORIGIN, credentials: true })`.
+- **Rate Limiting**: Dedicated strict limiter on `/api/v1/auth/login`, `/forgot-password`, `/activate` (e.g., 10 requests / 15 min per IP), and general API limiter.
+- **Safe Errors**: Central error handler strips stack traces, SQL errors, and internal paths in production; returns structured `{ success: false, error: { code, message, details? } }`.
+- **Logging Hygiene**: Request logs redact `password`, `token`, `cookie`, and never log file buffers or sensitive client tax payloads.
+
+---
+
+## 5. Runtime & Compatibility Notes
+- **Environment Check (Observed)**:
+  - OS: Windows
+  - Node.js: `v26.12.0`
+  - npm: `11.20.0`
+  - MySQL Client/Server: `MySQL 8.0.45` installed at `C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe`
+- **Compatibility Watchpoints for Phase 1**:
+  1. **`bcrypt` native addon on Node `v26.12.0`**: `bcrypt` compiles or downloads N-API prebuilds. During Phase 1 installation, verify `npm install bcrypt` succeeds cleanly on Node 26.12.0. If prebuilt binaries are missing and Windows C++ Build Tools are unavailable, evaluate `bcryptjs` (pure JS, zero native build issues, identical bcrypt hash format) or `@node-rs/bcrypt` and document the verified choice.
+  2. **Express Async Handling**: Use Express `4.21.x` with an explicit `asyncHandler` wrapper so rejected promises always reach the centralized error middleware.
+  3. **React 18.3 + Recharts 2 + FullCalendar 6**: Pin React `18.3.x` in `client/package.json` to ensure clean peer-dependency resolution with `recharts@2.x`, `@fullcalendar/react@6.x`, and Radix UI primitives.
+  4. **Tailwind CSS v3.4**: Use Tailwind `3.4.x` with `postcss` and `autoprefixer` for deterministic styling alongside FullCalendar CSS and shadcn/ui JS components.
+  5. **Module Format**: Use ESM (`"type": "module"`) cleanly in both `client/` and `server/` (with standard `import`/`export` syntax and `.js` extensions where needed), OR CommonJS in `server/` and ESM in `client/`. **Decision**: Use **ESM (`"type": "module"`)** in `client/` (required by Vite) and **ESM (`"type": "module"`)** in `server/` (fully supported by Node 26, Express 4, Prisma 6, Vitest) so JavaScript syntax is uniform across the entire codebase.

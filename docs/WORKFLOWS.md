@@ -1,0 +1,129 @@
+# Business Workflows & Role Permissions (`docs/WORKFLOWS.md`)
+
+## 1. Role Permission Matrix
+Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks/filings | **Own** = only linked client records | **None** = forbidden (`403`)
+
+| Capability | ADMIN (CA) | STAFF | CLIENT |
+|---|---|---|---|
+| One-time Admin Init | CLI only | None | None |
+| Create/Manage Staff & Roles | Full | None | None |
+| View Staff Workload | Full | Self summary only | None |
+| Create/Edit Clients | Full | None (View Assigned) | View Own Profile |
+| Manage Client Assignments | Full | None | None |
+| Manage Services & Checklist Templates | Full | Read-only | None |
+| Enroll Client in Service + Recurrence | Full | None | None |
+| Create/Update Filings | Full | Assigned | View Own |
+| Transition Filing: `Under CA Review` → `Ready to File` | Full | None (CA Approval Gate) | None |
+| Transition Filing: `Filed` → `Completed` | Full (Evidence required) | Only if `canCompleteFilings` policy or Admin-only (Default: Admin-only CA sign-off; Staff can mark `Filed` with evidence) | None |
+| Cancel / Reopen Filing | Full | None | None |
+| Create/Manage Document Requests | Full | Assigned | View Own |
+| Upload Documents (Portal) | Full (Staff/Admin on behalf) | Assigned (Offline on behalf) | Own |
+| Review Document Items (`Accept` / `Reject`) | Full | Assigned | None |
+| Manage Tasks | Full | Assigned | None |
+| View Compliance Calendar | Full | Assigned | Own Deadlines |
+| Comments (`CLIENT_VISIBLE`) | Full | Assigned | Own |
+| Internal Notes (`INTERNAL_ONLY`) | Full | Assigned | None |
+| Operational Intelligence & Exports | Full | Assigned scope summary | None |
+| View Audit Logs | Full | None | None |
+
+> **Governance Decision**: Moving a filing out of `Under CA Review` to `Ready to File` and closing a filing as `Completed` are CA/Admin approval checkpoints by default. Staff may prepare filings, submit them for CA review, and record external filing submission (`Ready to File` → `Filed` with acknowledgement details), while `ADMIN` performs final `Completed` verification (or both `ADMIN` and `STAFF` can mark `Filed` once evidence is attached). Every rule is enforced on the backend.
+
+---
+
+## 2. Filing Lifecycle State Machine
+
+### 2.1 Primary Happy Path
+`CREATED` → `AWAITING_DOCUMENTS` → `READY_FOR_PREPARATION` → `IN_PREPARATION` → `UNDER_CA_REVIEW` → `READY_TO_FILE` → `FILED` → `COMPLETED`
+
+### 2.2 Controlled Exception States
+- `ON_HOLD`: Paused due to client non-response, regulatory deferral, or pending clarification.
+- `CORRECTION_REQUIRED`: Returned from `UNDER_CA_REVIEW` (or `READY_TO_FILE` / `FILED` if revised return needed) back into preparation.
+- `CANCELLED`: Terminal (unless explicitly reopened by `ADMIN` to `CREATED` with reason) when a filing is not applicable for that period.
+
+### 2.3 Allowed Transitions Table (Enforced in `filings.service.js`)
+| From Status | Allowed To Status | Permitted Roles | Mandatory Preconditions |
+|---|---|---|---|
+| `CREATED` | `AWAITING_DOCUMENTS` | `ADMIN`, `STAFF` | None (auto-transitions when document request is issued) |
+| `CREATED` | `READY_FOR_PREPARATION` | `ADMIN`, `STAFF` | Allowed when service requires no client documents |
+| `CREATED` | `ON_HOLD`, `CANCELLED` | `ADMIN` (Hold: `ADMIN`/`STAFF`) | Non-empty `reason` required |
+| `AWAITING_DOCUMENTS` | `READY_FOR_PREPARATION` | `ADMIN`, `STAFF` | All **mandatory** checklist items in active request(s) are `ACCEPTED` (or `ADMIN` explicit override with logged reason) |
+| `AWAITING_DOCUMENTS` | `ON_HOLD`, `CANCELLED` | `ADMIN` (Hold: `ADMIN`/`STAFF`) | Non-empty `reason` required |
+| `READY_FOR_PREPARATION` | `IN_PREPARATION` | `ADMIN`, `STAFF` | Filing has an assigned preparer (`assignedStaffId`) |
+| `READY_FOR_PREPARATION` | `AWAITING_DOCUMENTS` | `ADMIN`, `STAFF` | Reason required (e.g., additional document needed) |
+| `IN_PREPARATION` | `UNDER_CA_REVIEW` | `ADMIN`, `STAFF` | Zero blocking open `BLOCKED` tasks on the filing |
+| `IN_PREPARATION` | `AWAITING_DOCUMENTS`, `ON_HOLD` | `ADMIN`, `STAFF` | Reason required |
+| `UNDER_CA_REVIEW` | `READY_TO_FILE` | `ADMIN` only | CA approval note optional |
+| `UNDER_CA_REVIEW` | `CORRECTION_REQUIRED` | `ADMIN` only | Non-empty review rejection `reason` required |
+| `CORRECTION_REQUIRED` | `IN_PREPARATION` | `ADMIN`, `STAFF` | Staff acknowledges correction |
+| `CORRECTION_REQUIRED` | `AWAITING_DOCUMENTS` | `ADMIN`, `STAFF` | Reason required |
+| `READY_TO_FILE` | `FILED` | `ADMIN`, `STAFF` | Must record at least one `FilingAcknowledgement` (ARN/SRN/Acknowledgement No. + `filedAt`) OR provide evidence payload in transition |
+| `READY_TO_FILE` | `CORRECTION_REQUIRED`, `ON_HOLD` | `ADMIN` | Reason required |
+| `FILED` | `COMPLETED` | `ADMIN` only | At least one verified `FilingAcknowledgement` with acknowledgement reference number AND attached receipt document (`documentId` / file) unless service config marks receipt file optional |
+| `FILED` | `CORRECTION_REQUIRED` | `ADMIN` only | Reason required (e.g., revised filing needed) |
+| `ON_HOLD` | Previous non-hold active state (`AWAITING_DOCUMENTS`, `READY_FOR_PREPARATION`, `IN_PREPARATION`) | `ADMIN`, `STAFF` | Reason required |
+| `ON_HOLD` | `CANCELLED` | `ADMIN` only | Reason required |
+| `CANCELLED` | `CREATED` | `ADMIN` only | Explicit reopen reason required |
+
+Every transition executes inside `prisma.$transaction`:
+1. Validates transition legality, role permission, and domain preconditions.
+2. Updates `Filing.status` (and timestamps like `filedAt`, `completedAt`).
+3. Inserts immutable `FilingStatusHistory` row (`fromStatus`, `toStatus`, `changedById`, `reason`, `metadata`).
+4. Inserts `AuditLog` entry and creates `Notification` records for relevant assignees/clients.
+
+---
+
+## 3. Document Request & Verification Workflow
+
+### 3.1 Item-Level State Machine
+`REQUESTED` → `SUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
+`CORRECTION_REQUIRED` → `RESUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
+
+### 3.2 Operational Rules
+1. **Checklist Instantiation**: Creating a `DocumentRequest` for a `Filing` (or `Client`) copies items from a `ChecklistTemplate` (or custom list), setting `isMandatory`, `title`, `description`, and initial status `REQUESTED`.
+2. **Client Portal Upload**:
+   - `CLIENT` uploads a file to a `REQUESTED` or `CORRECTION_REQUIRED` item.
+   - Server validates file type/size, computes SHA-256 hash, checks duplicate hashes for the client (returning duplicate warning metadata if matched, and preventing exact re-upload to the same item if identical hash already active), stores file privately with UUID key, creates `Document` + `DocumentVersion` (`versionNumber = prev + 1`, `source = 'CLIENT_PORTAL'`), and transitions item to `SUBMITTED` (if first upload) or `RESUBMITTED` (if previously `CORRECTION_REQUIRED`).
+3. **Offline Staff Upload (On Behalf of Client)**:
+   - Authorized `STAFF` or `ADMIN` may upload a document received via WhatsApp/email/physical copy on behalf of the client.
+   - Recorded with `source = 'STAFF_OFFLINE_UPLOAD'` and `uploadedById = staffUser.id`, preserving complete provenance.
+4. **Item Review**:
+   - `STAFF` (assigned) or `ADMIN` marks an item `UNDER_REVIEW` (optional explicit step or direct review from `SUBMITTED`/`RESUBMITTED`) and submits a `DocumentReview` decision:
+     - `ACCEPTED`: Item status becomes `ACCEPTED`. If all mandatory items across the filing's active requests are `ACCEPTED` and filing is in `AWAITING_DOCUMENTS`, the system notifies the assigned staff (and optionally auto-advances or highlights readiness for `READY_FOR_PREPARATION`).
+     - `CORRECTION_REQUIRED`: Requires non-empty `rejectionReason`. Item status becomes `CORRECTION_REQUIRED`. Client receives an actionable notification with the exact rejection reason.
+5. **Version Preservation**: Older `DocumentVersion` rows are never overwritten or deleted on resubmission; `Document.currentVersionId` points to the latest version while full history remains downloadable by authorized users.
+
+---
+
+## 4. Onboarding & Account Activation Workflow
+1. **Initial Setup**: Operator runs `node src/scripts/initAdmin.js` with `ADMIN_INIT_EMAIL`, `ADMIN_INIT_NAME`, `ADMIN_INIT_PASSWORD` in `server/.env`. Script checks if any `ADMIN` exists; if zero exist, hashes password with `bcrypt` and creates active `ADMIN` user.
+2. **Staff Onboarding**: `ADMIN` creates a Staff account (`User` + `StaffProfile`) in `PENDING_ACTIVATION` status. System generates a cryptographically random 32-byte token, stores its SHA-256 hash in `AccountToken` (`type = 'ACTIVATION'`, 48h expiry), and displays/returns the one-time activation link/token in development/admin response (never stored in plaintext).
+3. **Client Onboarding**: `ADMIN` creates `Client` profile, then creates/links a `CLIENT` user (`User` + `ClientUser`) with `PENDING_ACTIVATION` and an activation token.
+4. **Activation**: User opens `/activate?token=...`, submits chosen password, server verifies token hash + expiry + single-use (`usedAt IS NULL`), hashes password, sets `User.status = 'ACTIVE'`, marks token used, and records `AuditLog`.
+
+---
+
+## 5. Recurring Filing Generation Workflow
+1. `ClientService` stores active service enrollment for a client along with an optional `RecurrenceRule` (`MONTHLY`, `QUARTERLY`, `ANNUAL`, `CUSTOM_CRON`, `dayOfMonthTrigger`, `statutoryDueDayOffset`, `internalDueDayOffset`).
+2. `node-cron` runs daily (e.g., `01:00` server time) — and `ADMIN` can also trigger a manual run via `POST /api/v1/filings/recurring/run`.
+3. For each active `ClientService` with `RecurrenceRule.isActive = true`:
+   - Determine current/upcoming `filingPeriodKey` (e.g., `2026-12` for Monthly, `2026-Q3` for Quarterly, `FY2025-26` for Annual).
+   - Check/insert inside `prisma.$transaction` using unique constraint `(clientServiceId, filingPeriodKey)`.
+   - If a filing for that `(clientServiceId, filingPeriodKey)` already exists, skip safely (idempotent — zero duplicates).
+   - If created, auto-create initial `DocumentRequest` from `Service.defaultChecklistTemplateId` (if configured), assign default `Staff` from `ClientAssignment` (Primary), set `internalDueDate` and `statutoryDueDate`, log `FilingStatusHistory`, and emit notifications.
+
+---
+
+## 6. Operational Intelligence Rules (Deterministic & Transparent)
+1. **Filing Readiness Score (`0–100`)**:
+   - Mandatory checklist acceptance rate: `60%` weight (`acceptedMandatory / totalMandatory * 60`; if 0 mandatory items, full `60`).
+   - Optional checklist completion / no pending rejections: `15%` weight (deducts if any items are `CORRECTION_REQUIRED`).
+   - Task completion rate on filing: `15%` weight (`doneTasks / totalTasks * 15`; if 0 tasks, `15`).
+   - Workflow stage progression bonus: `10%` weight based on current `FilingStatus` (`IN_PREPARATION`+, `UNDER_CA_REVIEW`+, etc.).
+2. **Delay Risk Level**:
+   - Evaluates active (non-`COMPLETED`, non-`CANCELLED`) filings against `min(internalDueDate, statutoryDueDate)` (`daysRemaining`):
+   - `CRITICAL`: Past due (`daysRemaining < 0`), or `daysRemaining <= 2` and status earlier than `READY_TO_FILE`, or readiness `< 50` with `daysRemaining <= 5`.
+   - `HIGH`: `daysRemaining <= 5` and readiness `< 75`, or `BLOCKED` tasks / `CORRECTION_REQUIRED` items within 7 days of deadline.
+   - `MEDIUM`: `daysRemaining <= 10` and readiness `< 85`.
+   - `LOW`: Otherwise on track.
+3. **Staff Assignment Assistance**:
+   - Ranks active `STAFF` by a composite score: active weighted workload (open filings + open tasks vs. `maxActiveFilings` capacity), existing primary/secondary `ClientAssignment` familiarity, and zero overdue critical items.
