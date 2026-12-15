@@ -6,6 +6,9 @@ import { AppError } from '../../utils/AppError.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { generateRandomToken, sha256Hex, signAccessToken } from '../../utils/tokens.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
+import {
+  deliverPasswordResetInstructions,
+} from '../notifications/delivery.service.js';
 
 export function sanitizeUser(user) {
   if (!user) return null;
@@ -602,5 +605,443 @@ export async function changeUserPassword({ userId, currentPassword, newPassword,
   return {
     changed: true,
     revokedSessionsCount,
+  };
+}
+
+function maskEmail(email) {
+  if (!email || typeof email !== 'string') return '';
+  const [local, domain] = email.split('@');
+  if (!domain) return '***';
+  const visible = local.length <= 2 ? local[0] || '*' : `${local.slice(0, 2)}***`;
+  return `${visible}@${domain}`;
+}
+
+async function inspectAccountToken(rawToken, expectedType) {
+  if (!rawToken || typeof rawToken !== 'string') {
+    return { valid: false, status: 'INVALID', message: 'Token is missing or malformed.' };
+  }
+
+  const tokenHash = sha256Hex(rawToken.trim());
+  const record = await prisma.accountToken.findUnique({
+    where: { tokenHash },
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          status: true,
+        },
+      },
+    },
+  });
+
+  if (!record || record.type !== expectedType) {
+    return { valid: false, status: 'INVALID', message: 'This link is invalid or unrecognized.' };
+  }
+
+  if (record.usedAt !== null) {
+    return { valid: false, status: 'ALREADY_USED', message: 'This link has already been used.' };
+  }
+
+  if (record.revokedAt !== null) {
+    return {
+      valid: false,
+      status: 'REVOKED',
+      message: 'This link is no longer valid because a newer link was issued.',
+    };
+  }
+
+  if (record.expiresAt <= new Date()) {
+    return { valid: false, status: 'EXPIRED', message: 'This link has expired. Please request a new one.' };
+  }
+
+  if (expectedType === 'ACTIVATION' && record.user.status !== 'PENDING_ACTIVATION') {
+    return {
+      valid: false,
+      status: 'INELIGIBLE',
+      message: 'This account is not eligible for activation.',
+    };
+  }
+
+  if (expectedType === 'PASSWORD_RESET' && record.user.status !== 'ACTIVE') {
+    return {
+      valid: false,
+      status: 'INELIGIBLE',
+      message: 'This account is not eligible for password recovery.',
+    };
+  }
+
+  return {
+    valid: true,
+    status: 'VALID',
+    record,
+    account: {
+      fullName: record.user.fullName,
+      maskedEmail: maskEmail(record.user.email),
+      role: record.user.role,
+    },
+  };
+}
+
+export async function validateActivationToken(rawToken) {
+  const result = await inspectAccountToken(rawToken, 'ACTIVATION');
+  return {
+    valid: result.valid,
+    status: result.status,
+    ...(result.message ? { message: result.message } : {}),
+    ...(result.account ? { account: result.account } : {}),
+  };
+}
+
+export async function activateAccount({ rawToken, password, ipAddress, userAgent }) {
+  const newHash = await hashPassword(password);
+  const tokenHash = sha256Hex(rawToken.trim());
+  const now = new Date();
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    const tokenRecord = await tx.accountToken.findUnique({
+      where: { tokenHash },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!tokenRecord || tokenRecord.type !== 'ACTIVATION') {
+      return { ok: false, statusCode: 400, code: 'INVALID_TOKEN', message: 'Invalid activation token' };
+    }
+
+    if (tokenRecord.usedAt !== null) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'TOKEN_ALREADY_USED',
+        message: 'This activation link has already been used',
+      };
+    }
+
+    if (tokenRecord.revokedAt !== null) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'TOKEN_REVOKED',
+        message: 'This activation link has been superseded by a newer invitation',
+      };
+    }
+
+    if (tokenRecord.expiresAt <= now) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'TOKEN_EXPIRED',
+        message: 'This activation link has expired. Ask your administrator to resend an invitation.',
+      };
+    }
+
+    if (tokenRecord.user.status !== 'PENDING_ACTIVATION') {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'ACCOUNT_INELIGIBLE',
+        message: 'Account is not eligible for activation',
+      };
+    }
+
+    // Atomic single-use claim to prevent concurrent double activation
+    const claim = await tx.accountToken.updateMany({
+      where: {
+        id: tokenRecord.id,
+        usedAt: null,
+        revokedAt: null,
+      },
+      data: { usedAt: now },
+    });
+
+    if (claim.count === 0) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'TOKEN_ALREADY_USED',
+        message: 'This activation link has already been used',
+      };
+    }
+
+    await tx.accountToken.updateMany({
+      where: {
+        userId: tokenRecord.userId,
+        type: 'ACTIVATION',
+        usedAt: null,
+        revokedAt: null,
+      },
+      data: { revokedAt: now },
+    });
+
+    await tx.user.update({
+      where: { id: tokenRecord.userId },
+      data: {
+        passwordHash: newHash,
+        status: 'ACTIVE',
+      },
+    });
+
+    await recordAuditEvent({
+      actorUserId: tokenRecord.userId,
+      actorRole: tokenRecord.user.role,
+      action: 'ACCOUNT_ACTIVATED',
+      entityType: 'User',
+      entityId: tokenRecord.userId,
+      ipAddress,
+      userAgent,
+      metadata: {
+        email: tokenRecord.user.email,
+      },
+      tx,
+    });
+
+    return {
+      ok: true,
+      email: tokenRecord.user.email,
+      role: tokenRecord.user.role,
+    };
+  });
+
+  if (!txResult.ok) {
+    throw new AppError(txResult.statusCode, txResult.code, txResult.message);
+  }
+
+  return {
+    activated: true,
+    role: txResult.role,
+  };
+}
+
+export async function requestPasswordReset({ email, ipAddress, userAgent }) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      role: true,
+      status: true,
+      passwordHash: true,
+    },
+  });
+
+  if (!user || user.status !== 'ACTIVE' || !user.passwordHash) {
+    await recordAuditEvent({
+      actorUserId: user?.id || null,
+      actorRole: user?.role || null,
+      action: 'PASSWORD_RESET_IGNORED',
+      entityType: 'User',
+      entityId: user?.id || null,
+      ipAddress,
+      userAgent,
+      metadata: {
+        reason: user ? `INELIGIBLE_STATUS_${user.status}` : 'UNKNOWN_EMAIL',
+      },
+    });
+
+    return {
+      accepted: true,
+      message:
+        'If an eligible active account matches that email address, password recovery instructions have been prepared.',
+    };
+  }
+
+  const rawToken = generateRandomToken(32);
+  const tokenHash = sha256Hex(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + env.RESET_TOKEN_EXPIRES_MINUTES * 60 * 1000);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.accountToken.updateMany({
+      where: {
+        userId: user.id,
+        type: 'PASSWORD_RESET',
+        usedAt: null,
+        revokedAt: null,
+      },
+      data: { revokedAt: now },
+    });
+
+    await tx.accountToken.create({
+      data: {
+        userId: user.id,
+        type: 'PASSWORD_RESET',
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    await recordAuditEvent({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'PASSWORD_RESET_REQUESTED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress,
+      userAgent,
+      metadata: {
+        expiresAt: expiresAt.toISOString(),
+      },
+      tx,
+    });
+  });
+
+  await deliverPasswordResetInstructions({ user, rawToken, expiresAt });
+
+  return {
+    accepted: true,
+    message:
+      'If an eligible active account matches that email address, password recovery instructions have been prepared.',
+  };
+}
+
+export async function validateResetToken(rawToken) {
+  const result = await inspectAccountToken(rawToken, 'PASSWORD_RESET');
+  return {
+    valid: result.valid,
+    status: result.status,
+    ...(result.message ? { message: result.message } : {}),
+    ...(result.account ? { account: result.account } : {}),
+  };
+}
+
+export async function resetPasswordWithToken({ rawToken, newPassword, ipAddress, userAgent }) {
+  const newHash = await hashPassword(newPassword);
+  const tokenHash = sha256Hex(rawToken.trim());
+  const now = new Date();
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    const tokenRecord = await tx.accountToken.findUnique({
+      where: { tokenHash },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!tokenRecord || tokenRecord.type !== 'PASSWORD_RESET') {
+      return { ok: false, statusCode: 400, code: 'INVALID_TOKEN', message: 'Invalid password reset token' };
+    }
+
+    if (tokenRecord.usedAt !== null) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'TOKEN_ALREADY_USED',
+        message: 'This password reset link has already been used',
+      };
+    }
+
+    if (tokenRecord.revokedAt !== null) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'TOKEN_REVOKED',
+        message: 'This password reset link is no longer valid because a newer request was made',
+      };
+    }
+
+    if (tokenRecord.expiresAt <= now) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'TOKEN_EXPIRED',
+        message: 'This password reset link has expired. Please request a new reset link.',
+      };
+    }
+
+    if (tokenRecord.user.status !== 'ACTIVE') {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'ACCOUNT_INACTIVE',
+        message: 'Account is disabled or ineligible for password recovery',
+      };
+    }
+
+    // Atomic single-use claim
+    const claim = await tx.accountToken.updateMany({
+      where: {
+        id: tokenRecord.id,
+        usedAt: null,
+        revokedAt: null,
+      },
+      data: { usedAt: now },
+    });
+
+    if (claim.count === 0) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'TOKEN_ALREADY_USED',
+        message: 'This password reset link has already been used',
+      };
+    }
+
+    await tx.accountToken.updateMany({
+      where: {
+        userId: tokenRecord.userId,
+        type: 'PASSWORD_RESET',
+        usedAt: null,
+        revokedAt: null,
+      },
+      data: { revokedAt: now },
+    });
+
+    await tx.user.update({
+      where: { id: tokenRecord.userId },
+      data: { passwordHash: newHash },
+    });
+
+    const revokedSessionsCount = await revokeUserSessions(tokenRecord.userId, 'PASSWORD_RESET', tx, {
+      actorRole: tokenRecord.user.role,
+      ipAddress,
+      userAgent,
+    });
+
+    await recordAuditEvent({
+      actorUserId: tokenRecord.userId,
+      actorRole: tokenRecord.user.role,
+      action: 'PASSWORD_RESET_COMPLETED',
+      entityType: 'User',
+      entityId: tokenRecord.userId,
+      ipAddress,
+      userAgent,
+      metadata: { revokedSessionsCount },
+      tx,
+    });
+
+    return {
+      ok: true,
+      revokedSessionsCount,
+    };
+  });
+
+  if (!txResult.ok) {
+    throw new AppError(txResult.statusCode, txResult.code, txResult.message);
+  }
+
+  return {
+    reset: true,
+    revokedSessionsCount: txResult.revokedSessionsCount,
   };
 }

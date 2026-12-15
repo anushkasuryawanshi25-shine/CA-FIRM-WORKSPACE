@@ -13,7 +13,7 @@
 | **0** | Environment Inspection & Project Planning | **Done** | Inspected workspace/tools; authored `PROJECT_SPEC.md`, `docs/*`, and `DEVELOPMENT_STATUS.md` |
 | **1** | Foundation & Database | **Done** | Scaffolded `client/` & `server/`, layered Express app, live health & MySQL readiness endpoints, 24-table Prisma schema + applied SQL migration (`20261215000000_init`), Tailwind tokens & reusable UI primitives, header toast overlap fix, Postman collection, Vitest + Supertest tests |
 | **2A** | Authentication, Session Management & Security | **Done** | Incremental `auth_refresh_tokens` migration, `initAdmin.js` CLI, `bcryptjs` 72-byte safe password policy, short-lived JWT access + rotating `HttpOnly` refresh cookies with reuse detection, double-submit CSRF, IP + account rate limiting, audit logging, split-screen login UI, protected/role-guarded routes, change-password flow, 25 automated tests, Postman auth suite |
-| **2B** | Staff & Client Onboarding | **Pending** | Admin CRUD for Staff & Clients, `PENDING_ACTIVATION` tokens (`/activate`), password reset tokens, `ClientUser` & `ClientAssignment` |
+| **2B** | Staff & Client Onboarding, Activation & Recovery | **Done (Pending Manual Acceptance)** | Schema/migration (`add_account_token_revocation`), Admin user provisioning (`STAFF`/`CLIENT`), activation (`/activate`), password recovery (`/forgot-password`, `/reset-password`), dev outbox, automated tests, Postman suite & docs complete |
 | **3** | Services, Filings & Tasks | **Pending** | Service catalog, checklist templates, filing state machine + history, tasks & filing workspace |
 | **4** | Document Lifecycle | **Pending** | Multer private storage, SHA-256 duplicate detection, request checklists, uploads, reviews, versioning |
 | **5** | Automation, Calendar & Communication | **Pending** | `node-cron` recurring filings, FullCalendar, contextual comments/notes, notifications, evidence gate |
@@ -76,3 +76,14 @@
   - Updated `client/src/components/ui/Button.jsx` to split the `asChild` branch using `<Slot>` + `<Slottable>{children}</Slottable>` (with `aria-disabled` / `aria-busy` instead of invalid `disabled` attribute on non-button elements) while preserving all variants, sizes, loading indicator, `ref` forwarding, and normal `<button type={type}>` behavior.
   - Added `client/src/components/common/ErrorBoundary.jsx` and wrapped `App.jsx` so unexpected render errors display a clean recovery screen rather than a blank viewport.
   - Added `client/tests/button-and-workspace.test.jsx` (`8` regression tests) covering normal buttons, `asChild` + `Link`, `loading`/`disabled` states, `WorkspaceHomePage`, `WorkspaceShell`, `UnauthorizedPage`, and `ErrorBoundary`.
+
+---
+
+## 6. Phase 2B Recovery & Implementation Checklist (2026-12-15)
+- [x] **Schema & Migration (`20261215131155_add_account_token_revocation`)**: Verified `account_tokens.revokedAt`, indexes, and `account_tokens_userId_fkey` in MySQL (`Database schema is up to date!`).
+- [x] **Backend Delivery, Activation & Recovery**: `env.js`, `.env.example`, `delivery.service.js` (SMTP hook + dev-only Admin-authenticated outbox), `rateLimit.middleware.js`, `auth.{validation,service,controller,routes}.js`, `users.{validation,service,controller,routes}.js`, `app.js`.
+- [x] **Frontend APIs & Login Link**: `client/src/api/{client,auth.api,users.api}.js`, `client/src/lib/redirects.js`, `LoginPage.jsx` (`Forgot password?` link).
+- [x] **Frontend Pages & Navigation**: `ActivateAccountPage.jsx`, `ForgotPasswordPage.jsx`, `ResetPasswordPage.jsx`, `UsersManagementPage.jsx`, `WorkspaceShell.jsx` Admin nav, `WorkspaceHomePage.jsx` quick action, `App.jsx` routes.
+- [x] **Automated Tests**: Phase 2B backend provisioning/recovery integration tests (`server/tests/integration/provisioning-and-recovery.test.js`) + frontend Phase 2B component/page regression tests (`client/tests/phase2b-pages.test.jsx`).
+- [x] **Postman & Documentation**: `03. Account Provisioning & Recovery` Postman folder (`postman/ca-firm-api.postman_collection.json`, `postman/ca-firm-local.postman_environment.json`) + updated `README.md`, `DEVELOPMENT_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACT.md`, `docs/DATABASE_DESIGN.md`, and `docs/WORKFLOWS.md`.
+- **Verification Scope Note**: Backend Vitest suites use mocked Prisma/DB helpers for controller/router integration tests while preserving `ca_firm_workspace` intact; live MySQL schema/migration parity was verified directly against `ca_firm_workspace`, alongside live HTTP smoke probes against `server/src/index.js` and Vite production build (`client/dist`). End-to-end interactive browser & Postman testing with a live `ADMIN` user remains for manual acceptance.

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Activity, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { Activity, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 const ROLE_NAV_ITEMS = {
   ADMIN: [
     { to: '/admin', label: 'Admin Workspace', icon: LayoutDashboard },
+    { to: '/admin/users', label: 'User Management', icon: Users },
     { to: '/change-password', label: 'Change Password', icon: KeyRound },
     { to: '/system/diagnostics', label: 'System Diagnostics', icon: Activity },
   ],

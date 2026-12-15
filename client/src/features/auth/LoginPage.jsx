@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Clock, Eye, EyeOff, FileCheck2, Lock, ShieldCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -210,6 +210,15 @@ export function LoginPage() {
             <Button type="submit" variant="primary" size="lg" className="w-full mt-2" loading={isSubmitting}>
               {isSubmitting ? 'Signing in...' : 'Sign In'}
             </Button>
+
+            <div className="flex items-center justify-end pt-1">
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-primary hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+              >
+                Forgot password?
+              </Link>
+            </div>
           </form>
 
           <p className="mt-6 border-t border-line pt-4 text-xs text-slate-500 leading-relaxed">

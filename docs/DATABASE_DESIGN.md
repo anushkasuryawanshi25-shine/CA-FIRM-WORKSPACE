@@ -16,11 +16,12 @@
    - `id` (PK, UUID), `email` (Unique, VarChar(191)), `passwordHash` (VarChar(255), nullable while `PENDING_ACTIVATION`), `fullName` (VarChar(150)), `phone` (VarChar(30), nullable), `role` (Enum: `ADMIN`, `STAFF`, `CLIENT`), `status` (Enum: `PENDING_ACTIVATION`, `ACTIVE`, `SUSPENDED`, `INACTIVE`), `lastLoginAt` (DateTime, nullable), `createdAt`, `updatedAt`.
    - Indexes: `(role, status)`.
 2. **`auth_sessions`** (`AuthSession`)
-   - `id` (PK, UUID), `userId` (FK → `users.id` ON DELETE CASCADE), `jti` (Unique, VarChar(64)), `ipAddress` (VarChar(64), nullable), `userAgent` (VarChar(500), nullable), `expiresAt` (DateTime), `revokedAt` (DateTime, nullable), `createdAt`.
+   - `id` (PK, UUID), `userId` (FK → `users.id` ON DELETE CASCADE), `jti` (Unique, VarChar(64)), `ipAddress` (VarChar(64), nullable), `userAgent` (VarChar(500), nullable), `expiresAt` (DateTime), `lastUsedAt` (DateTime, nullable), `revokedAt` (DateTime, nullable), `revocationReason` (VarChar(120), nullable), `createdAt`.
    - Indexes: `(userId, revokedAt)`, `(expiresAt)`.
+   - Related child table **`auth_refresh_tokens`** (`AuthRefreshToken`): `id` (PK, UUID), `sessionId` (FK → `auth_sessions.id` ON DELETE CASCADE), `tokenHash` (Unique, Char(64)), `expiresAt` (DateTime), `usedAt` (DateTime, nullable), `revokedAt` (DateTime, nullable), `createdAt`. Indexes: `(sessionId, usedAt, revokedAt)`, `(expiresAt)`.
 3. **`account_tokens`** (`AccountToken`)
-   - `id` (PK, UUID), `userId` (FK → `users.id` ON DELETE CASCADE), `type` (Enum: `ACTIVATION`, `PASSWORD_RESET`), `tokenHash` (Unique, Char(64)), `expiresAt` (DateTime), `usedAt` (DateTime, nullable), `createdAt`.
-   - Indexes: `(userId, type, usedAt)`.
+   - `id` (PK, UUID), `userId` (FK → `users.id` ON DELETE CASCADE), `type` (Enum: `ACTIVATION`, `PASSWORD_RESET`), `tokenHash` (Unique, Char(64)), `expiresAt` (DateTime), `usedAt` (DateTime, nullable), `revokedAt` (DateTime, nullable), `createdAt`.
+   - Indexes: `(userId, type, usedAt, revokedAt)`, `(expiresAt)`.
 
 ### 2.2 Staff, Clients & Assignments
 4. **`staff_profiles`** (`StaffProfile`)

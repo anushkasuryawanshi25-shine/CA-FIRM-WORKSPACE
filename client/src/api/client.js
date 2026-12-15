@@ -87,7 +87,14 @@ function normalizeApiError(error) {
   return normalized;
 }
 
-const NO_REFRESH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout'];
+const NO_REFRESH_PATHS = [
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/activate',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+];
 
 apiClient.interceptors.response.use(
   (response) => response,

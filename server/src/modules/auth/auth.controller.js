@@ -4,12 +4,17 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { generateRandomToken, parseDurationMs } from '../../utils/tokens.js';
 import { loginAccountLimiter } from '../../middleware/rateLimit.middleware.js';
 import {
+  activateAccount,
   changeUserPassword,
   getCurrentUserProfile,
   loginUser,
   logoutAllSessions,
   logoutSession,
   refreshUserSession,
+  requestPasswordReset,
+  resetPasswordWithToken,
+  validateActivationToken,
+  validateResetToken,
 } from './auth.service.js';
 
 function getAccessCookieOptions() {
@@ -156,6 +161,60 @@ export const changePassword = asyncHandler(async (req, res) => {
     res,
     {
       message: 'Password changed successfully. Please sign in again.',
+      ...result,
+    },
+    200
+  );
+});
+
+export const checkActivationToken = asyncHandler(async (req, res) => {
+  const result = await validateActivationToken(req.query.token);
+  return sendSuccess(res, result, 200);
+});
+
+export const activate = asyncHandler(async (req, res) => {
+  const result = await activateAccount({
+    rawToken: req.body.token,
+    password: req.body.password,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
+  return sendSuccess(
+    res,
+    {
+      message: 'Account activated successfully. You can now sign in.',
+      ...result,
+    },
+    200
+  );
+});
+
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const result = await requestPasswordReset({
+    email: req.body.email,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
+  return sendSuccess(res, result, 200);
+});
+
+export const checkResetToken = asyncHandler(async (req, res) => {
+  const result = await validateResetToken(req.query.token);
+  return sendSuccess(res, result, 200);
+});
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  const result = await resetPasswordWithToken({
+    rawToken: req.body.token,
+    newPassword: req.body.newPassword,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
+  clearAuthCookies(res);
+  return sendSuccess(
+    res,
+    {
+      message: 'Password reset successfully. Please sign in with your new password.',
       ...result,
     },
     200

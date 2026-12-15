@@ -70,8 +70,8 @@ ca-firm-workspace/
     │   ├── jobs/                 # node-cron scheduler (recurring filings, deadline alerts)
     │   ├── scripts/              # initAdmin.js one-time CLI bootstrap
     │   └── modules/              # Domain-driven backend modules
-    │       ├── auth/
-    │       ├── users/
+    │       ├── auth/             # Phase 2A/2B: Login, refresh, logout, activation, password recovery
+    │       ├── users/            # Phase 2B: Admin-only Staff & Client user account provisioning/status
     │       ├── clients/
     │       ├── staff/
     │       ├── services/
@@ -81,9 +81,9 @@ ca-firm-workspace/
     │       ├── tasks/
     │       ├── calendar/
     │       ├── comments/
-    │       ├── notifications/
+    │       ├── notifications/    # Phase 2B: delivery.service.js (SMTP hook + dev-only Admin outbox)
     │       ├── analytics/
-    │       └── audit/
+    │       └── audit/            # Phase 2A/2B: Audit trail writer (secret-safe metadata)
     └── tests/                    # Vitest + Supertest integration & unit tests
         ├── setup/
         ├── unit/
@@ -137,7 +137,8 @@ Every endpoint enforces two layers:
 
 ### 4.5 Input Validation, Rate Limiting & Safe Errors
 - **Helmet & CORS**: Strict `cors({ origin: ALLOWED_ORIGIN, credentials: true })`.
-- **Rate Limiting**: Dedicated strict limiter on `/api/v1/auth/login`, `/forgot-password`, `/activate` (e.g., 10 requests / 15 min per IP), and general API limiter.
+- **Rate Limiting**: Dedicated strict limiter on `/api/v1/auth/login`, `/api/v1/auth/refresh`, `/api/v1/auth/change-password`, `/api/v1/auth/activate`, `/api/v1/auth/forgot-password`, and `/api/v1/auth/reset-password`, alongside the general API limiter.
+- **Delivery Boundary**: `notifications/delivery.service.js` dispatches via `nodemailer` when `EMAIL_PROVIDER=smtp` and SMTP settings are provided; in local development with `EMAIL_PROVIDER=none`, messages are buffered in an Admin-authenticated `/api/v1/dev/outbox` store (strictly disabled when `NODE_ENV=production` or `test`). Public recovery endpoints never return raw tokens or delivery links.
 - **Safe Errors**: Central error handler strips stack traces, SQL errors, and internal paths in production; returns structured `{ success: false, error: { code, message, details? } }`.
 - **Logging Hygiene**: Request logs redact `password`, `token`, `cookie`, and never log file buffers or sensitive client tax payloads.
 

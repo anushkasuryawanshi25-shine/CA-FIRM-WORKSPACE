@@ -92,3 +92,14 @@ export function createLoginAccountLimiter({ windowMs = 15 * 60 * 1000, maxAttemp
 }
 
 export const loginAccountLimiter = createLoginAccountLimiter();
+
+export const recoveryIpRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: buildLimitHandler(
+    'RATE_LIMIT_EXCEEDED',
+    'Too many account recovery or activation requests. Please try again later.'
+  ),
+});

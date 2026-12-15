@@ -242,11 +242,13 @@ model AccountToken {
   tokenHash String           @unique @db.Char(64)
   expiresAt DateTime
   usedAt    DateTime?
+  revokedAt DateTime?
   createdAt DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, type, usedAt])
+  @@index([userId, type, usedAt, revokedAt])
+  @@index([expiresAt])
   @@map("account_tokens")
 }
 

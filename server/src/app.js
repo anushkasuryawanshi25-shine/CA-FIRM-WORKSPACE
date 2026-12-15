@@ -6,9 +6,15 @@ import { corsOptions } from './config/cors.js';
 import { env } from './config/env.js';
 import healthRoutes from './modules/health/health.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
+import usersRoutes from './modules/users/users.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { requireRole } from './middleware/authorize.middleware.js';
+import { csrfProtection } from './middleware/csrf.middleware.js';
 import { getLivenessStatus, getReadinessStatus } from './modules/health/health.service.js';
+import {
+  clearDevOutboxMessages,
+  getDevOutboxMessages,
+} from './modules/notifications/delivery.service.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import { sendSuccess } from './utils/apiResponse.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
@@ -27,10 +33,13 @@ export function createApp() {
   // Public health & DB readiness endpoints
   app.use('/api/v1/health', healthRoutes);
 
-  // Authentication & session endpoints
+  // Authentication, activation & recovery endpoints
   app.use('/api/v1/auth', authRoutes);
 
-  // Admin-protected system diagnostics endpoint (for authenticated ADMIN diagnostics view)
+  // Admin-only user provisioning & account management endpoints
+  app.use('/api/v1/users', usersRoutes);
+
+  // Admin-protected system diagnostics endpoint
   app.get(
     '/api/v1/system/diagnostics',
     requireAuth,
@@ -41,6 +50,26 @@ export function createApp() {
       return sendSuccess(res, { liveness, readiness }, 200);
     })
   );
+
+  // Development-only Admin-secured delivery outbox when no SMTP provider is configured
+  if (env.isDevelopment && !env.hasSmtpConfig) {
+    app.get('/api/v1/dev/outbox', requireAuth, requireRole('ADMIN'), (_req, res) => {
+      return sendSuccess(
+        res,
+        {
+          deliveryMode: 'DEV_OUTBOX',
+          emailProviderConfigured: false,
+          messages: getDevOutboxMessages(),
+        },
+        200
+      );
+    });
+
+    app.delete('/api/v1/dev/outbox', csrfProtection, requireAuth, requireRole('ADMIN'), (_req, res) => {
+      clearDevOutboxMessages();
+      return sendSuccess(res, { cleared: true }, 200);
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

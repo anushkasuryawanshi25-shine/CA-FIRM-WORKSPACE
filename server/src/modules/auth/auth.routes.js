@@ -2,16 +2,32 @@ import { Router } from 'express';
 import { validate } from '../../middleware/validate.js';
 import { requireAuth } from '../../middleware/auth.middleware.js';
 import { csrfProtection } from '../../middleware/csrf.middleware.js';
-import { authIpRateLimiter, loginAccountLimiter } from '../../middleware/rateLimit.middleware.js';
-import { changePasswordSchema, loginSchema } from './auth.validation.js';
 import {
+  authIpRateLimiter,
+  loginAccountLimiter,
+  recoveryIpRateLimiter,
+} from '../../middleware/rateLimit.middleware.js';
+import {
+  activateAccountSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  tokenValidationQuerySchema,
+} from './auth.validation.js';
+import {
+  activate,
   changePassword,
+  checkActivationToken,
+  checkResetToken,
+  forgotPassword,
   getCsrfToken,
   getMe,
   login,
   logout,
   logoutAll,
   refresh,
+  resetPassword,
 } from './auth.controller.js';
 
 const router = Router();
@@ -51,6 +67,44 @@ router.patch(
   requireAuth,
   validate(changePasswordSchema),
   changePassword
+);
+
+router.get(
+  '/activate/validate',
+  recoveryIpRateLimiter,
+  validate(tokenValidationQuerySchema),
+  checkActivationToken
+);
+
+router.post(
+  '/activate',
+  recoveryIpRateLimiter,
+  csrfProtection,
+  validate(activateAccountSchema),
+  activate
+);
+
+router.post(
+  '/forgot-password',
+  recoveryIpRateLimiter,
+  csrfProtection,
+  validate(forgotPasswordSchema),
+  forgotPassword
+);
+
+router.get(
+  '/reset-password/validate',
+  recoveryIpRateLimiter,
+  validate(tokenValidationQuerySchema),
+  checkResetToken
+);
+
+router.post(
+  '/reset-password',
+  recoveryIpRateLimiter,
+  csrfProtection,
+  validate(resetPasswordSchema),
+  resetPassword
 );
 
 export default router;

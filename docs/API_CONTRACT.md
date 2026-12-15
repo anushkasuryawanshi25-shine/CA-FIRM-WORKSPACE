@@ -49,7 +49,20 @@
 - `POST /api/v1/auth/logout-all` — CSRF-protected `[Authenticated]`; revokes all active sessions for the current user.
 - `GET /api/v1/auth/me` — `[Authenticated]` Returns safe current user profile (`StaffProfile` / linked `ClientUser` summary).
 - `POST /api/v1/auth/change-password` (also `PATCH`) — Rate-limited + CSRF-protected `[Authenticated]`; verifies current password, enforces policy & 72-byte limit, updates hash, revokes all active sessions.
-- *(Phase 2B)* `POST /api/v1/auth/activate`, `POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`.
+- `GET /api/v1/auth/activate/validate?token=...` — Rate-limited; validates activation token status (`VALID`, `INVALID`, `ALREADY_USED`, `REVOKED`, `EXPIRED`, `INELIGIBLE`).
+- `POST /api/v1/auth/activate` — Rate-limited + CSRF-protected; consumes activation token atomically, hashes password, and activates `PENDING_ACTIVATION` user.
+- `POST /api/v1/auth/forgot-password` — Rate-limited + CSRF-protected; returns generic `200` regardless of account existence; issues hashed single-use reset token only for active accounts (never returned in public response).
+- `GET /api/v1/auth/reset-password/validate?token=...` — Rate-limited; validates reset token status.
+- `POST /api/v1/auth/reset-password` — Rate-limited + CSRF-protected; consumes reset token atomically, updates password, and revokes all active sessions.
+
+### 2.2B Admin User Provisioning & Management (`/api/v1/users`)
+- `GET /api/v1/users` — `[ADMIN]` Paginated user list from MySQL (`search`, `role`, `status`).
+- `POST /api/v1/users` — `[ADMIN]` Provision `STAFF` (with `StaffProfile`) or `CLIENT` user in `PENDING_ACTIVATION` status and issue activation token.
+- `GET /api/v1/users/:id` — `[ADMIN]` Detailed account view (profile, active session count, pending activation info).
+- `PATCH /api/v1/users/:id` — `[ADMIN]` Update permitted account details (blocks `role` changes and protected `ADMIN` edits).
+- `PATCH /api/v1/users/:id/status` — `[ADMIN]` Enable/disable eligible accounts (revokes all active sessions when disabling; blocks self-modification and `ADMIN` modification).
+- `POST /api/v1/users/:id/resend-activation` — `[ADMIN]` Revoke prior unused activation tokens and issue a fresh activation invitation.
+- `GET /api/v1/dev/outbox`, `DELETE /api/v1/dev/outbox` — `[ADMIN, Development Only when EMAIL_PROVIDER=none]` Inspect/clear in-memory development links.
 
 ### 2.3 Staff Management (`/api/v1/staff`)
 - `GET /api/v1/staff` — `[ADMIN]` List staff with active filing/task workload counts.
