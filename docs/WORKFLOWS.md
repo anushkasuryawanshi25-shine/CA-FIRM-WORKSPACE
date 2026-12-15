@@ -95,10 +95,11 @@ Every transition executes inside `prisma.$transaction`:
 ---
 
 ## 4. Onboarding & Account Activation Workflow
-1. **Initial Setup**: Operator runs `node src/scripts/initAdmin.js` with `ADMIN_INIT_EMAIL`, `ADMIN_INIT_NAME`, `ADMIN_INIT_PASSWORD` in `server/.env`. Script checks if any `ADMIN` exists; if zero exist, hashes password with `bcrypt` and creates active `ADMIN` user.
-2. **Staff Onboarding**: `ADMIN` creates a Staff account (`User` + `StaffProfile`) in `PENDING_ACTIVATION` status. System generates a cryptographically random 32-byte token, stores its SHA-256 hash in `AccountToken` (`type = 'ACTIVATION'`, 48h expiry), and displays/returns the one-time activation link/token in development/admin response (never stored in plaintext).
-3. **Client Onboarding**: `ADMIN` creates `Client` profile, then creates/links a `CLIENT` user (`User` + `ClientUser`) with `PENDING_ACTIVATION` and an activation token.
-4. **Activation**: User opens `/activate?token=...`, submits chosen password, server verifies token hash + expiry + single-use (`usedAt IS NULL`), hashes password, sets `User.status = 'ACTIVE'`, marks token used, and records `AuditLog`.
+1. **Initial Setup**: Operator runs `npm --prefix server run init-admin` (executes `server/src/scripts/initAdmin.js`) with interactive masked prompts or runtime `ADMIN_INIT_NAME`, `ADMIN_INIT_EMAIL`, `ADMIN_INIT_PASSWORD`. Inside a `Serializable` transaction, the script verifies zero `ADMIN` users exist, enforces password policy and bcrypt's 72-byte UTF-8 ceiling, hashes with `bcryptjs`, creates the active `ADMIN` user, and records an `INITIAL_ADMIN_CREATED` audit event.
+2. **Authentication & Token Lifecycle (Phase 2A)**: Login issues a short-lived `HttpOnly` JWT access cookie (`15m`) + `HttpOnly` rotating refresh token cookie (`7d`, SHA-256 hash stored in `auth_refresh_tokens`) tied to an `AuthSession`. Refresh rotation atomically invalidates the prior token and revokes the entire session on reuse detection. Changing password revokes all active user sessions.
+3. **Staff Onboarding (Phase 2B)**: `ADMIN` creates a Staff account (`User` + `StaffProfile`) in `PENDING_ACTIVATION` status. System generates a cryptographically random 32-byte token, stores its SHA-256 hash in `AccountToken` (`type = 'ACTIVATION'`, 48h expiry), and displays/returns the one-time activation link/token in development/admin response (never stored in plaintext).
+4. **Client Onboarding (Phase 2B)**: `ADMIN` creates `Client` profile, then creates/links a `CLIENT` user (`User` + `ClientUser`) with `PENDING_ACTIVATION` and an activation token.
+5. **Activation (Phase 2B)**: User opens `/activate?token=...`, submits chosen password, server verifies token hash + expiry + single-use (`usedAt IS NULL`), hashes password, sets `User.status = 'ACTIVE'`, marks token used, and records `AuditLog`.
 
 ---
 

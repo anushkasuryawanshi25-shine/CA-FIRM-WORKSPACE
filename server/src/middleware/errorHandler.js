@@ -18,6 +18,17 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
+  // Handle oversized request payloads before Zod validation
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({
+      success: false,
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request payload exceeds maximum allowed size',
+      },
+    });
+  }
+
   // Handle malformed JSON payloads
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({

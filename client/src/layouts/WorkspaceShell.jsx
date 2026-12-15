@@ -1,22 +1,45 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import { Activity, Menu, ShieldCheck, X } from 'lucide-react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Activity, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/features/auth/AuthContext';
+import { StatusBadge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 
-const NAV_ITEMS = [
-  {
-    to: '/',
-    label: 'System Readiness',
-    icon: Activity,
-  },
-];
+const ROLE_NAV_ITEMS = {
+  ADMIN: [
+    { to: '/admin', label: 'Admin Workspace', icon: LayoutDashboard },
+    { to: '/change-password', label: 'Change Password', icon: KeyRound },
+    { to: '/system/diagnostics', label: 'System Diagnostics', icon: Activity },
+  ],
+  STAFF: [
+    { to: '/staff', label: 'Staff Workspace', icon: LayoutDashboard },
+    { to: '/change-password', label: 'Change Password', icon: KeyRound },
+  ],
+};
 
 export function WorkspaceShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const navItems = ROLE_NAV_ITEMS[user?.role] || [];
+
+  const handleLogout = async () => {
+    setSigningOut(true);
+    try {
+      await logout();
+      toast.success('Signed out successfully');
+      navigate('/login', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-canvas flex">
-      {/* Mobile backdrop */}
       {mobileOpen && (
         <div
           className="fixed inset-0 z-30 bg-navy/40 lg:hidden"
@@ -25,7 +48,6 @@ export function WorkspaceShell() {
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-40 w-60 flex flex-col border-r border-slate-800 bg-navy text-slate-200 transition-transform duration-150 ease-out lg:static lg:translate-x-0',
@@ -54,9 +76,9 @@ export function WorkspaceShell() {
 
         <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Primary Navigation">
           <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Foundation
+            Workspace
           </p>
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -80,15 +102,14 @@ export function WorkspaceShell() {
           })}
         </nav>
 
-        <div className="border-t border-slate-800 px-4 py-3 text-[11px] text-slate-400">
-          <p className="font-medium text-slate-300">Phase 1 Foundation</p>
-          <p>Auth &amp; business modules open in Phase 2+</p>
+        <div className="border-t border-slate-800 px-4 py-3 text-xs">
+          <p className="font-medium text-white truncate">{user?.fullName}</p>
+          <p className="text-[11px] text-slate-400 truncate">{user?.email}</p>
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -102,11 +123,21 @@ export function WorkspaceShell() {
               Digital Document &amp; Filing Tracking System
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
-            <span className="hidden sm:inline">Environment:</span>
-            <span className="rounded-full border border-line bg-slate-50 px-2.5 py-0.5 font-medium text-navy">
-              {import.meta.env.MODE}
-            </span>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            <StatusBadge variant={user?.role === 'ADMIN' ? 'primary' : 'teal'}>
+              {user?.role}
+            </StatusBadge>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              loading={signingOut}
+              aria-label="Sign out"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </Button>
           </div>
         </header>
 

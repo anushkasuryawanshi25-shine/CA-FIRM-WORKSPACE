@@ -1,5 +1,5 @@
 import React from 'react';
-import { Slot } from '@radix-ui/react-slot';
+import { Slot, Slottable } from '@radix-ui/react-slot';
 import { cva } from 'class-variance-authority';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -29,18 +29,53 @@ const buttonVariants = cva(
 );
 
 export const Button = React.forwardRef(
-  ({ className, variant, size, asChild = false, loading = false, disabled, children, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button';
+  (
+    {
+      className,
+      variant,
+      size,
+      asChild = false,
+      loading = false,
+      disabled = false,
+      type = 'button',
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const isDisabled = Boolean(disabled || loading);
+    const classes = cn(
+      buttonVariants({ variant, size, className }),
+      asChild && isDisabled && 'pointer-events-none opacity-50'
+    );
+
+    if (asChild) {
+      return (
+        <Slot
+          ref={ref}
+          className={classes}
+          aria-disabled={isDisabled || undefined}
+          aria-busy={loading || undefined}
+          {...props}
+        >
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+          <Slottable>{children}</Slottable>
+        </Slot>
+      );
+    }
+
     return (
-      <Comp
+      <button
         ref={ref}
-        className={cn(buttonVariants({ variant, size, className }))}
-        disabled={disabled || loading}
+        type={type}
+        className={classes}
+        disabled={isDisabled}
+        aria-busy={loading || undefined}
         {...props}
       >
-        {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
         {children}
-      </Comp>
+      </button>
     );
   }
 );

@@ -10,12 +10,18 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5000),
   DATABASE_URL: z.string().optional(),
+  TEST_DATABASE_URL: z.string().optional(),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   JWT_SECRET: z.string().default('dev-insecure-placeholder-change-in-env'),
-  JWT_EXPIRES_IN: z.string().default('8h'),
+  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  JWT_ISSUER: z.string().min(1).default('ca-firm-workspace'),
+  JWT_AUDIENCE: z.string().min(1).default('ca-firm-client'),
   COOKIE_SECRET: z.string().default('dev-insecure-cookie-placeholder-change-in-env'),
   CSRF_COOKIE_NAME: z.string().default('ca_csrf_token'),
   AUTH_COOKIE_NAME: z.string().default('ca_auth_token'),
+  REFRESH_COOKIE_NAME: z.string().default('ca_refresh_token'),
+  REFRESH_TOKEN_EXPIRES_IN_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  BCRYPT_WORK_FACTOR: z.coerce.number().int().min(10).max(14).default(12),
   STORAGE_DIR: z.string().default('./storage'),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(15),
 });
@@ -36,7 +42,9 @@ if (parsed.data.NODE_ENV === 'production') {
     process.exit(1);
   }
   if (isPlaceholderSecret(parsed.data.JWT_SECRET) || isPlaceholderSecret(parsed.data.COOKIE_SECRET)) {
-    console.error('Invalid environment configuration: strong unique JWT_SECRET and COOKIE_SECRET are required in production');
+    console.error(
+      'Invalid environment configuration: strong unique JWT_SECRET and COOKIE_SECRET are required in production'
+    );
     process.exit(1);
   }
 }

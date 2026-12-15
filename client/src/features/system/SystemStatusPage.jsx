@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Database, RefreshCw, Server, CheckCircle2, XCircle, Info } from 'lucide-react';
 import { toast } from 'sonner';
-import { fetchHealth, fetchReadiness } from '@/api/health.api';
+import { fetchAdminDiagnostics } from '@/api/health.api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -21,33 +21,27 @@ import { ErrorState, LoadingState } from '@/components/common/FeedbackStates';
 export function SystemStatusPage() {
   const [diagOpen, setDiagOpen] = useState(false);
 
-  const healthQuery = useQuery({
-    queryKey: ['system', 'health'],
-    queryFn: fetchHealth,
-    retry: 1,
-  });
-
-  const readinessQuery = useQuery({
-    queryKey: ['system', 'readiness'],
-    queryFn: fetchReadiness,
+  const diagnosticsQuery = useQuery({
+    queryKey: ['system', 'diagnostics'],
+    queryFn: fetchAdminDiagnostics,
     retry: 1,
   });
 
   const handleRefresh = async () => {
-    const [h, r] = await Promise.all([healthQuery.refetch(), readinessQuery.refetch()]);
-    if (h.isError || r.isError) {
-      toast.error('Failed to reach backend API');
+    const res = await diagnosticsQuery.refetch();
+    if (res.isError) {
+      toast.error(res.error?.message || 'Failed to fetch system diagnostics');
       return;
     }
-    if (r.data?.ready) {
+    if (res.data?.readiness?.ready) {
       toast.success('Backend API and MySQL database are healthy');
     } else {
-      toast.warning(`API reachable, database status: ${r.data?.database || 'disconnected'}`);
+      toast.warning(`API reachable, database status: ${res.data?.readiness?.database || 'disconnected'}`);
     }
   };
 
-  const isLoading = healthQuery.isLoading || readinessQuery.isLoading;
-  const isFetching = healthQuery.isFetching || readinessQuery.isFetching;
+  const liveness = diagnosticsQuery.data?.liveness;
+  const readiness = diagnosticsQuery.data?.readiness;
 
   return (
     <div className="space-y-6">
@@ -57,7 +51,7 @@ export function SystemStatusPage() {
             System Readiness &amp; Diagnostics
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Live verification of the Express API server and dedicated MySQL database connection.
+            Admin-protected live verification of the Express API server and MySQL database connection.
           </p>
         </div>
 
@@ -73,7 +67,7 @@ export function SystemStatusPage() {
               <DialogHeader>
                 <DialogTitle>Database Connection Configuration</DialogTitle>
                 <DialogDescription>
-                  Configure a dedicated MySQL 8 database named <code className="font-mono text-navy">ca_firm_workspace</code> in{' '}
+                  Dedicated MySQL 8 database <code className="font-mono text-navy">ca_firm_workspace</code> configured via{' '}
                   <code className="font-mono text-navy">server/.env</code>.
                 </DialogDescription>
               </DialogHeader>
@@ -82,8 +76,7 @@ export function SystemStatusPage() {
                   DATABASE_URL=&quot;mysql://USER:PASSWORD@127.0.0.1:3306/ca_firm_workspace&quot;
                 </div>
                 <p>
-                  Run <code className="font-mono text-navy">npm --prefix server run prisma:migrate</code> once MySQL is running and
-                  credentials are configured.
+                  Run Prisma CLI commands from inside the <code className="font-mono text-navy">server/</code> directory.
                 </p>
               </div>
               <DialogFooter>
@@ -94,19 +87,19 @@ export function SystemStatusPage() {
             </DialogContent>
           </Dialog>
 
-          <Button variant="primary" size="md" onClick={handleRefresh} loading={isFetching}>
+          <Button variant="primary" size="md" onClick={handleRefresh} loading={diagnosticsQuery.isFetching}>
             <RefreshCw className="h-4 w-4" />
             Refresh Status
           </Button>
         </div>
       </div>
 
-      {isLoading ? (
+      {diagnosticsQuery.isLoading ? (
         <LoadingState rows={3} />
-      ) : healthQuery.isError ? (
+      ) : diagnosticsQuery.isError ? (
         <ErrorState
-          title="Backend API Unreachable"
-          message={healthQuery.error?.message || 'Could not reach /api/v1/health'}
+          title="Unable to Load System Diagnostics"
+          message={diagnosticsQuery.error?.message || 'Could not reach /api/v1/system/diagnostics'}
           onRetry={handleRefresh}
         />
       ) : (
@@ -119,24 +112,24 @@ export function SystemStatusPage() {
                     <Server className="h-4 w-4 text-primary" aria-hidden="true" />
                     API Liveness
                   </CardTitle>
-                  <CardDescription>Endpoint: GET /api/v1/health</CardDescription>
+                  <CardDescription>Endpoint: GET /api/v1/system/diagnostics</CardDescription>
                 </div>
                 <StatusBadge variant="success" dot>
-                  {healthQuery.data?.status?.toUpperCase()}
+                  {liveness?.status?.toUpperCase()}
                 </StatusBadge>
               </CardHeader>
               <CardContent className="space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-line">
                   <span className="text-slate-500">Service</span>
-                  <span className="font-medium text-navy">{healthQuery.data?.service}</span>
+                  <span className="font-medium text-navy">{liveness?.service}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-line">
                   <span className="text-slate-500">Environment</span>
-                  <span className="font-medium text-navy">{healthQuery.data?.environment}</span>
+                  <span className="font-medium text-navy">{liveness?.environment}</span>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-slate-500">Uptime</span>
-                  <span className="font-medium text-navy tabular-nums">{healthQuery.data?.uptimeSeconds}s</span>
+                  <span className="font-medium text-navy tabular-nums">{liveness?.uptimeSeconds}s</span>
                 </div>
               </CardContent>
             </Card>
@@ -148,35 +141,31 @@ export function SystemStatusPage() {
                     <Database className="h-4 w-4 text-teal" aria-hidden="true" />
                     MySQL Readiness
                   </CardTitle>
-                  <CardDescription>Endpoint: GET /api/v1/health/ready</CardDescription>
+                  <CardDescription>Verified via Prisma SELECT 1</CardDescription>
                 </div>
-                {readinessQuery.data?.ready ? (
+                {readiness?.ready ? (
                   <StatusBadge variant="success" dot>
                     CONNECTED
                   </StatusBadge>
                 ) : (
                   <StatusBadge variant="danger" dot>
-                    {(readinessQuery.data?.database || 'DISCONNECTED').toUpperCase()}
+                    {(readiness?.database || 'DISCONNECTED').toUpperCase()}
                   </StatusBadge>
                 )}
               </CardHeader>
               <CardContent className="space-y-2 text-xs">
                 <div className="flex justify-between py-1 border-b border-line">
                   <span className="text-slate-500">Status</span>
-                  <span className="font-medium text-navy">{readinessQuery.data?.status}</span>
+                  <span className="font-medium text-navy">{readiness?.status}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-line">
                   <span className="text-slate-500">Database State</span>
-                  <span className="font-medium text-navy">{readinessQuery.data?.database}</span>
+                  <span className="font-medium text-navy">{readiness?.database}</span>
                 </div>
                 <div className="flex justify-between py-1">
-                  <span className="text-slate-500">
-                    {readinessQuery.data?.ready ? 'Query Latency' : 'Diagnostic'}
-                  </span>
+                  <span className="text-slate-500">{readiness?.ready ? 'Query Latency' : 'Diagnostic'}</span>
                   <span className="font-medium text-navy tabular-nums text-right max-w-xs truncate">
-                    {readinessQuery.data?.ready
-                      ? `${readinessQuery.data?.latencyMs} ms`
-                      : readinessQuery.data?.message || 'Unavailable'}
+                    {readiness?.ready ? `${readiness?.latencyMs} ms` : readiness?.message || 'Unavailable'}
                   </span>
                 </div>
               </CardContent>
@@ -210,25 +199,25 @@ export function SystemStatusPage() {
                         Responding
                       </span>
                     </TableCell>
-                    <TableCell>{healthQuery.data?.timestamp}</TableCell>
+                    <TableCell>{liveness?.timestamp}</TableCell>
                   </TableRow>
                   <TableRow>
                     <TableCell className="font-medium text-navy">MySQL Prisma Connection</TableCell>
                     <TableCell>/api/v1/health/ready</TableCell>
                     <TableCell>
-                      {readinessQuery.data?.ready ? (
+                      {readiness?.ready ? (
                         <span className="inline-flex items-center gap-1.5 text-success font-medium">
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                          Connected ({readinessQuery.data?.latencyMs} ms)
+                          Connected ({readiness?.latencyMs} ms)
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-danger font-medium">
                           <XCircle className="h-4 w-4" aria-hidden="true" />
-                          {readinessQuery.data?.database || 'Disconnected'}
+                          {readiness?.database || 'Disconnected'}
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>{readinessQuery.data?.timestamp || '—'}</TableCell>
+                    <TableCell>{readiness?.timestamp || '—'}</TableCell>
                   </TableRow>
                 </TableBody>
               </Table>

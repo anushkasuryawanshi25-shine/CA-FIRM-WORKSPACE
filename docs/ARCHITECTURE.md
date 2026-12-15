@@ -105,16 +105,17 @@ Cross-module dependencies flow strictly through service exports (never directly 
 
 ## 4. Security Architecture
 ### 4.1 Authentication & Session Revocation
-- **Access & Session Model**: On login, the server creates an `AuthSession` row in MySQL (with unique `jti`, `userId`, `expiresAt`, `ipAddress`, `userAgent`, `revokedAt`) and signs a JWT containing `{ sub: userId, role, sid: sessionId, jti }`.
-- **Cookie Storage**: JWT is delivered strictly in an `HttpOnly`, `SameSite=Lax` (or `Strict`), `Secure` (in production HTTPS) cookie (`ca_auth_token`). No JWT is ever stored in `localStorage` or `sessionStorage`.
-- **Verification**: Every protected request validates the JWT signature, loads the `AuthSession` + `User` from MySQL, confirms `revokedAt IS NULL`, `expiresAt > NOW()`, and `user.status === 'ACTIVE'`.
-- **Revocation**: Logout marks `AuthSession.revokedAt = NOW()`. Password changes/resets or Admin deactivation revoke all active sessions for that user immediately.
+- **Access & Refresh Session Model**: On login, the server creates an `AuthSession` row and an `AuthRefreshToken` row (storing only the SHA-256 hash of the 48-byte random refresh token) in MySQL.
+  - Access JWT (`ca_auth_token` `HttpOnly` cookie, default `15m`) contains `{ sub, role, sid, jti, type: 'access' }` signed with `HS256`, `iss`, and `aud`.
+  - Refresh token (`ca_refresh_token` `HttpOnly` cookie, scoped to `path: '/api/v1/auth'`, default `7d`) rotates atomically on `/api/v1/auth/refresh` using `updateMany({ where: { id, usedAt: null, revokedAt: null } })`. Presenting an already-used or revoked refresh token immediately revokes the entire `AuthSession` and logs `REFRESH_TOKEN_REUSE_DETECTED`.
+- **Verification**: Every protected request validates the JWT signature, algorithm, issuer, audience, `AuthSession` (`revokedAt IS NULL`, `expiresAt > NOW()`, `jti === payload.jti`), and `user.status === 'ACTIVE'`.
+- **Revocation**: Logout marks `AuthSession.revokedAt = NOW()`. Password changes or account deactivation revoke all active sessions for that user immediately.
 
 ### 4.2 CSRF Protection
-- Because authentication relies on cookies, state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) are protected via **Double-Submit Cookie + Custom Header Verification**:
-  - Server sets a non-HttpOnly `ca_csrf_token` cookie (or issues one via `GET /api/v1/auth/csrf-token` / login).
-  - Axios automatically reads `ca_csrf_token` and sends it in `X-CSRF-Token`.
-  - Backend middleware verifies constant-time equality between cookie and header on all mutating routes (exempting only initial unauthenticated login/activation/password-reset endpoints if configured with strict `Origin`/`Referer` check, or requiring the CSRF token fetched on app boot).
+- State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`), including authentication flows (`/login`, `/refresh`, `/logout`, `/change-password`), are protected via **Double-Submit Cookie + Custom Header + Origin Check**:
+  - Server issues a non-HttpOnly `ca_csrf_token` cookie via `GET /api/v1/auth/csrf-token` (and refreshes it on login/refresh).
+  - Axios automatically ensures `ca_csrf_token` exists before mutating requests and sends it in `X-CSRF-Token`.
+  - `csrfProtection` verifies constant-time equality (`crypto.timingSafeEqual`) between cookie and header and checks `Origin` against `env.allowedOrigins`.
 
 ### 4.3 Authorization (RBAC + Record-Level Ownership)
 Every endpoint enforces two layers:

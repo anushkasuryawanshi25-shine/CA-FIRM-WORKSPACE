@@ -37,18 +37,19 @@
 ## 2. API Endpoint Groups
 
 ### 2.1 System & Health
-- `GET /api/v1/health` — Public liveness/DB readiness check (`{ status: "ok", db: "connected" }`).
-- `GET /api/v1/auth/csrf-token` — Issues/refreshes CSRF token cookie for SPA bootstrap.
+- `GET /api/v1/health` — Public liveness check (`{ status: "ok", service, environment, uptimeSeconds, timestamp }`).
+- `GET /api/v1/health/ready` (`/db`) — Live MySQL readiness check (`SELECT 1` via Prisma).
+- `GET /api/v1/system/diagnostics` — `[ADMIN]` Protected diagnostics summary (`liveness` + `readiness`).
+- `GET /api/v1/auth/csrf-token` — Issues/refreshes `ca_csrf_token` cookie for SPA/Postman bootstrap.
 
 ### 2.2 Authentication & Account Management (`/api/v1/auth`)
-- `POST /api/v1/auth/login` — Rate-limited login; sets `HttpOnly` JWT cookie + `AuthSession`.
-- `POST /api/v1/auth/logout` — Revokes current `AuthSession` and clears cookies.
-- `POST /api/v1/auth/logout-all` — Revokes all active sessions for current user.
-- `GET /api/v1/auth/me` — Returns current authenticated user, profile (`StaffProfile` or linked `ClientUser` entities), and role capabilities.
-- `POST /api/v1/auth/activate` — Activates `PENDING_ACTIVATION` user via single-use token and sets password.
-- `POST /api/v1/auth/forgot-password` — Rate-limited; issues single-use password reset token.
-- `POST /api/v1/auth/reset-password` — Verifies reset token, updates password, revokes existing sessions.
-- `PATCH /api/v1/auth/change-password` — Authenticated password change; revokes other sessions.
+- `POST /api/v1/auth/login` — Rate-limited + CSRF-protected login; creates `AuthSession` + `AuthRefreshToken`, sets `HttpOnly` `ca_auth_token` (short-lived JWT) and `ca_refresh_token` cookies.
+- `POST /api/v1/auth/refresh` — Rate-limited + CSRF-protected atomic refresh-token rotation with reuse detection and session revocation.
+- `POST /api/v1/auth/logout` — CSRF-protected; revokes current `AuthSession` + refresh tokens and clears auth cookies.
+- `POST /api/v1/auth/logout-all` — CSRF-protected `[Authenticated]`; revokes all active sessions for the current user.
+- `GET /api/v1/auth/me` — `[Authenticated]` Returns safe current user profile (`StaffProfile` / linked `ClientUser` summary).
+- `POST /api/v1/auth/change-password` (also `PATCH`) — Rate-limited + CSRF-protected `[Authenticated]`; verifies current password, enforces policy & 72-byte limit, updates hash, revokes all active sessions.
+- *(Phase 2B)* `POST /api/v1/auth/activate`, `POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`.
 
 ### 2.3 Staff Management (`/api/v1/staff`)
 - `GET /api/v1/staff` — `[ADMIN]` List staff with active filing/task workload counts.
