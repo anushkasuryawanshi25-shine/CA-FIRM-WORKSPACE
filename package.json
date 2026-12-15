@@ -1,0 +1,14 @@
+{
+  "name": "ca-firm-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Digital Document and Filing Tracking System for CA Firms",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "test:server": "npm --prefix server test",
+    "prisma:generate": "npm --prefix server run prisma:generate",
+    "prisma:migrate": "npm --prefix server run prisma:migrate"
+  }
+}

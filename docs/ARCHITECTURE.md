@@ -149,7 +149,8 @@ Every endpoint enforces two layers:
   - npm: `11.20.0`
   - MySQL Client/Server: `MySQL 8.0.45` installed at `C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe`
 - **Compatibility Watchpoints for Phase 1**:
-  1. **`bcrypt` native addon on Node `v26.12.0`**: `bcrypt` compiles or downloads N-API prebuilds. During Phase 1 installation, verify `npm install bcrypt` succeeds cleanly on Node 26.12.0. If prebuilt binaries are missing and Windows C++ Build Tools are unavailable, evaluate `bcryptjs` (pure JS, zero native build issues, identical bcrypt hash format) or `@node-rs/bcrypt` and document the verified choice.
+  1. **`bcrypt` → `bcryptjs` on Node `v26.12.0` (Resolved)**: Native `bcrypt@5.1.1` requires `node-pre-gyp` / `node-gyp` install scripts blocked by default in `npm 11.20.0` and lacks guaranteed prebuilds for Node 26. Switched to `bcryptjs@^2.4.3` (pure JS, standard `$2a$`/`$2b$` hashes, zero native build friction). Also upgraded `multer` from `1.4.5-lts.2` to `^2.0.0` to resolve security deprecation warnings.
+  2. **`npm 11.20.0` `allowScripts` Policy (Resolved)**: `npm 11.x` gates package install scripts. On fresh setups, Prisma (`@prisma/client`, `@prisma/engines`, `prisma`) and `esbuild` install scripts must be approved (`npm install-scripts approve ...`), already configured in `server/package.json` and `client/package.json`.
   2. **Express Async Handling**: Use Express `4.21.x` with an explicit `asyncHandler` wrapper so rejected promises always reach the centralized error middleware.
   3. **React 18.3 + Recharts 2 + FullCalendar 6**: Pin React `18.3.x` in `client/package.json` to ensure clean peer-dependency resolution with `recharts@2.x`, `@fullcalendar/react@6.x`, and Radix UI primitives.
   4. **Tailwind CSS v3.4**: Use Tailwind `3.4.x` with `postcss` and `autoprefixer` for deterministic styling alongside FullCalendar CSS and shadcn/ui JS components.

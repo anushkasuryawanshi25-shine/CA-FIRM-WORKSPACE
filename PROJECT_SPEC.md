@@ -95,8 +95,8 @@ Build a centralized, secure, production-grade CA firm operations workspace that 
 | Visualization & Calendar | Recharts + FullCalendar | `recharts@^2.15.0`, `@fullcalendar/react@^6.1.15` | `@fullcalendar/daygrid`, `@fullcalendar/timegrid`, `@fullcalendar/list` |
 | Backend Framework | Node.js + Express.js | `express@^4.21.2` | Layered MVC/Service/Repository pattern with centralized error middleware |
 | Database & ORM | MySQL 8.0 + Prisma ORM | MySQL `8.0.45` (installed), `prisma@^6.6.0`, `@prisma/client@^6.6.0` | Prisma 6 selected for mature MySQL 8 support and JS compatibility |
-| Auth & Security | `jsonwebtoken`, `bcrypt`, `cookie-parser`, `helmet`, `cors`, `express-rate-limit` | Latest stable CJS/ESM compatible | Strict HttpOnly cookies + double-submit/header CSRF + Zod validation |
-| Files & Hashing | `multer`, Node `crypto` (SHA-256) | `multer@^1.4.5-lts.1` | Private disk storage under `server/storage/` using UUID filenames |
+| Auth & Security | `jsonwebtoken`, `bcryptjs`, `cookie-parser`, `helmet`, `cors`, `express-rate-limit` | `bcryptjs@^2.4.3`, `jsonwebtoken@^9.0.2` | `bcryptjs` selected over native `bcrypt` for zero-compile Node v26.12.0 Windows compatibility; strict HttpOnly cookies + CSRF + Zod |
+| Files & Hashing | `multer`, Node `crypto` (SHA-256) | `multer@^2.0.0` | Upgraded from deprecated Multer 1.x to 2.x; private disk storage under `server/storage/` using UUID filenames |
 | Scheduler | `node-cron` | `node-cron@^3.0.3` | Recurring filing generator + deadline reminder notifications |
 | Testing | Vitest, Supertest, Postman | `vitest@^2.1.8`, `supertest@^7.0.0` | Automated unit/integration tests + Postman collection in `postman/` |
 
