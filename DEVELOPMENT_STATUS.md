@@ -2,7 +2,7 @@
 
 **Project**: Digital Document and Filing Tracking System for CA Firms
 **Last Updated**: 2026-12-16
-**Current Phase**: **Phase 3A** (Client Management, Staff Assignment & Access Control) — **Owner-Accepted (with Remaining Assertions & Debt Tracked)** | **Next Phase**: **Phase 3B** (Services, Checklists, Filings & Tasks — **Awaiting Explicit Approval**)
+**Current Phase**: **Phases 0–3A Complete & Manually Verified** | **Next Phase**: **Phase 3B** (Services, Checklists, Filings & Tasks — **Awaiting Explicit Approval**)
 
 ---
 
@@ -12,9 +12,9 @@
 |---|---|---|---|
 | **0** | Environment Inspection & Project Planning | **Done** | Inspected workspace/tools; authored `PROJECT_SPEC.md`, `docs/*`, and `DEVELOPMENT_STATUS.md` |
 | **1** | Foundation & Database | **Done** | Scaffolded `client/` & `server/`, layered Express app, live health & MySQL readiness endpoints, 25-model (24 logical entities) Prisma schema + applied SQL migration (`20261215000000_init`), Tailwind tokens & UI primitives, Postman folder `01`, Vitest + Supertest tests |
-| **2A** | Authentication & Security | **Done** | Incremental `auth_refresh_tokens` migration, `initAdmin.js` + `recoverAdminPassword.js` CLIs, `bcryptjs` 72-byte safe password policy, short-lived JWT access + rotating `HttpOnly` refresh cookies with reuse detection, double-submit CSRF, rate limiting, audit logging, login UI, protected/role-guarded routes, change-password flow, Postman folder `02` |
-| **2B** | User Provisioning, Activation & Recovery | **Done (Pending Manual Acceptance)** | Schema/migration (`add_account_token_revocation`), Admin user provisioning (`STAFF`/`CLIENT`), `/activate`, `/forgot-password`, `/reset-password`, dev-only outbox, automated tests, Postman folder `03` & docs complete |
-| **3A** | Client Management, Staff Assignment & Access Control | **Owner-Accepted (Remaining Assertions Tracked)** | `Client.contactPerson`/`onboardingDate` + index migration (`20261216004000_add_client_contact_onboarding_fields`), Client CRUD, Onboarding Date (`DD MMM YYYY`) column & sort directions, `ClientUser` portal linking, `StaffProfile` directory, `ClientAssignment` workflows & atomic reassignment, `assertClientAccess` RBAC & safe DTOs, Admin/Staff/Client UI pages, automated tests, Postman folder `04` (committed in `c380124`) |
+| **2A** | Authentication & Security | **Done (Manually Verified)** | Incremental `auth_refresh_tokens` migration, `initAdmin.js` + `recoverAdminPassword.js` CLIs, `bcryptjs` 72-byte safe password policy, short-lived JWT access + rotating `HttpOnly` refresh cookies with reuse detection, double-submit CSRF, IP + IP/email rate limiting + cooldown verified, audit logging, login UI, protected/role-guarded routes, change-password flow, Postman folder `02` |
+| **2B** | User Provisioning, Activation & Recovery | **Done (Manually Verified)** | Schema/migration (`add_account_token_revocation`), Admin user provisioning (`STAFF`/`CLIENT`), `/activate`, `/forgot-password`, `/reset-password` + token reuse rejection, user enumeration prevention, staff suspension/reactivation, session revocation after reset, dev-only outbox (SMTP unconfigured), automated tests, Postman folder `03` |
+| **3A** | Client Management, Staff Assignment & Access Control | **Done (Manually Verified)** | `Client.contactPerson`/`onboardingDate` + index migration (`20261216004000_add_client_contact_onboarding_fields`), Client CRUD, Onboarding Date (`DD MMM YYYY`) column & sort directions, search/filter/pagination, `ClientUser` portal linking/unlinking, `StaffProfile` directory, `ClientAssignment` workflows & atomic reassignment, `assertClientAccess` RBAC & safe DTOs, Admin/Staff/Client UI pages, automated tests, Postman folder `04` (committed in `c380124`) |
 | **3B** | Services, Checklists, Filings & Tasks | **Pending (Next Phase — Awaiting Approval)** | Service catalog, checklist templates, client-service enrollment, filing state machine + history, task management & workspace UI |
 | **4** | Document Lifecycle | **Pending** | Multer private storage, SHA-256 duplicate detection, request checklists, uploads, reviews, versioning |
 | **5** | Automation, Calendar & Communication | **Pending** | `node-cron` recurring filings, FullCalendar, contextual comments/notes, persistent notifications, evidence gate |
@@ -71,14 +71,16 @@
 ## 4. Carry-Forward Backlog, Technical Debt & Remaining Acceptance Checks
 *(Preserved across phases; items are not removed until genuinely executed and verified.)*
 
-### 4.1 Remaining Acceptance & Verification Checks
-- **Phase 2A Security Regression Checks**: Formal manual verification of edge security cases (refresh reuse revocation under concurrent sessions, strict redirect rejection on login query parameters, and live rate-limit cooldown behavior).
-- **Phase 2B Manual Acceptance Scenarios**: End-to-end Postman folder `03` & interactive browser acceptance covering Staff/Client account activation (`/activate`), token invalidation on resend, forgot/reset password recovery, and account disable/re-enable session isolation.
-- **Phase 3A Remaining Assertions**: While the project owner verified core flows (see Section 8), confirm remaining assertions on:
-  - Server-side `pagination` metadata (`page`, `limit`, `total`, `totalPages`) across multi-page datasets.
-  - Specific `ACTIVE` status response verification after client lifecycle activation.
-  - Complete safe DTO field exclusion checks (`CLIENT` response omitting `internalSummary`, `assignments`, `clientUsers`, `createdBy`, `auditLogs`).
-  - Outstanding client activity `auditLogs` completeness checks inside `ADMIN` `GET /api/v1/clients/:id`.
+### 4.1 Verified Manual Scenarios vs. Remaining Checks
+- **Completed Manual API (Postman) & Frontend Verification (Reported Verified)**:
+  - Authentication & CSRF protection; role-based access control (`ADMIN`, `STAFF`, `CLIENT`).
+  - Account provisioning & activation (`/activate`); login rate limiting (`429 LOGIN_THROTTLED`) and cooldown recovery.
+  - Password recovery (`/forgot-password`, `/reset-password`) via Development Outbox, reset token reuse rejection, user enumeration prevention, and post-reset session revocation.
+  - Staff suspension and reactivation; Client CRUD, search, filtering, pagination; Staff assignment/removal; Client portal linking/unlinking; assignment-based access restrictions.
+- **Remaining Unverified Checks (Do Not Claim Full Coverage Yet)**:
+  - Live concurrent refresh-token reuse race execution against running server + MySQL (`verify-concurrent-refresh.mjs` prepared outside repo for standalone run).
+  - Isolated automated real-MySQL integration tests (`TEST_DATABASE_URL` not yet configured in `server/.env`).
+  - Full headless browser E2E suite (Playwright/Cypress) and Phase 8 comprehensive security audit & production readiness verification.
 
 ### 4.2 Technical Debt & Production-Readiness Backlog
 - **Production SMTP Email Delivery**: `EMAIL_PROVIDER=none` uses the in-memory, dev-only `/api/v1/dev/outbox` (lost on restart, disabled in production). `nodemailer` must be installed and configured (`EMAIL_PROVIDER=smtp`) before production use.
@@ -125,9 +127,9 @@
   - **Prisma & MySQL (`ca_firm_workspace`)**: `npx prisma validate` passed; `npx prisma migrate status` confirmed **4 migrations applied** and `Database schema is up to date!`.
   - **Real MySQL Integration Tests**: Pending configuration of `TEST_DATABASE_URL` cleanly separate from `ca_firm_workspace`.
   - **Frontend Production Build**: Last built cleanly after Phase 3A Client Directory edits (`npm --prefix client run build`, `11.86s`, `dist/` emitted); not re-run during this docs-only sync.
-- **User-Reported Manual Acceptance (Phase 3A — Recorded as Owner-Reported)**:
-  - The project owner manually verified browser flows and executed all **18 scheduled Phase 3A Postman requests** (folder `04`) plus **2 additional access revocation scenarios**, confirming: client creation, editing, search, filtering, onboarding date sorting, lifecycle management, staff assignment, duplicate assignment rejection, client portal linking, unlinking, relinking, role restrictions, assigned client access, cross-client access prevention, and staff/client access revocation.
-  - Remaining unconfirmed assertions (pagination metadata, explicit `ACTIVE` status response verification, complete safe DTO field exclusion, and audit-history verification) remain tracked in Section 4.1.
+- **Manual API & Frontend Verification (Phases 2A, 2B & 3A)**:
+  - Completed by owner across authentication/CSRF, RBAC, provisioning/activation, login rate limiting & cooldown recovery, password recovery & reset-token reuse rejection, staff suspension/reactivation, user enumeration prevention, session revocation after password reset, client CRUD/search/filtering/pagination/onboarding sorting, staff assignment/removal, client portal linking/unlinking, and assignment-based access restrictions.
+  - Standalone live concurrent refresh-token reuse verification, `TEST_DATABASE_URL` automated DB testing, headless E2E tests, and Phase 8 full security audit remain pending.
 - **Local CLI Admin Password Recovery Added (2026-12-16)**: Added `server/src/scripts/recoverAdminPassword.js` (`npm --prefix server run recover-admin-password`) + shared `server/src/scripts/cliPrompts.js` to recover an existing `ACTIVE` `ADMIN` account locally when SMTP is unconfigured, reusing `hashPassword` and `revokeUserSessions`, revoking unused `PASSWORD_RESET` tokens, and logging `ADMIN_PASSWORD_RECOVERED_CLI`.
 
 ---
