@@ -66,6 +66,7 @@
 ---
 
 ## 4. Distinct Role Experiences & Layouts
+*(Target full-product layout specification; currently implemented navigation in `WorkspaceShell.jsx` and `ClientShell.jsx` exposes only completed Phases 1–3A routes: Admin Overview/Clients/Staff/Users/Password/Diagnostics, Staff Overview/My Clients/Password, and Client Overview/My Organization/Password. Unimplemented Phase 3B–6 links remain hidden.)*
 
 ### 4.1 Admin / CA Experience (`AppShell`)
 - **Sidebar Navigation**:

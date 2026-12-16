@@ -121,3 +121,13 @@ Build a centralized, secure, production-grade CA firm operations workspace that 
 6. **Phase 6 — Intelligence, Dashboards & Reporting**: Readiness score engine, delay risk detector, bottleneck analytics, staff assignment suggestions, role-specific dashboards with Recharts, and CSV/JSON reports.
 7. **Phase 7 — UI/UX Refinement**: Design token audit, Manrope/Inter typography polish, responsive sidebar/drawer behavior, Client Portal action-first simplification, empty/loading/error state consistency, and accessibility review.
 8. **Phase 8 — Testing & Finalization**: Comprehensive Vitest + Supertest integration suite, Postman collection & environment verification, security audit checklist, production build checks, and final documentation sign-off.
+
+### 7.1 Implementation Subphase Alignment Note
+To keep milestones granular during execution, **Phase 0** tracks initial environment inspection/planning and original **Phases 2–3** map into tracked subphases in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) without renumbering Phases 4–8 or introducing a Phase 2C:
+- **Phase 0**: Environment Inspection & Project Planning
+- **Phase 1**: Foundation & Database
+- **Original Phase 2** → Executed as **Phase 2A** (Authentication & Security), **Phase 2B** (User Provisioning, Activation & Recovery), and **Phase 3A** (Client Management, Staff Assignment & Access Control)
+- **Original Phase 3** → Tracked as **Phase 3B** (Services, Checklists, Filings & Tasks)
+- **Phases 4–8**: Unchanged (`4. Document Lifecycle`, `5. Automation, Calendar & Communication`, `6. Intelligence, Dashboards & Reporting`, `7. UI/UX Refinement`, `8. Testing & Finalization`)
+
+*(Note: Optional demo seed script `server/prisma/seed.js` referenced in Section 6 has not been created yet.)*

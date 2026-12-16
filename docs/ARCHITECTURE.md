@@ -36,56 +36,58 @@ ca-firm-workspace/
 │       ├── api/                  # Axios client, interceptors, endpoint modules
 │       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
 │       ├── layouts/              # AppShell (Admin/Staff), ClientShell, AuthLayout
-│       ├── features/             # Domain feature components & hooks
+│       ├── features/             # Domain feature components & route views (implemented: auth, users, clients, staff, workspace, system)
 │       │   ├── auth/
 │       │   ├── clients/
 │       │   ├── staff/
-│       │   ├── services/
-│       │   ├── filings/
-│       │   ├── documents/
-│       │   ├── tasks/
-│       │   ├── calendar/
-│       │   ├── notifications/
-│       │   ├── analytics/
-│       │   └── audit/
-│       ├── pages/                # Route-level page components
-│       ├── routes/               # ProtectedRoute, RoleRoute, router configuration
-│       └── lib/                  # Formatting, status helpers, Zod schemas, constants
+│       │   ├── users/
+│       │   ├── workspace/
+│       │   ├── system/
+│       │   ├── services/         # Planned (Phase 3B+)
+│       │   ├── filings/          # Planned (Phase 3B+)
+│       │   ├── documents/        # Planned (Phase 4)
+│       │   ├── tasks/            # Planned (Phase 3B)
+│       │   ├── calendar/         # Planned (Phase 5)
+│       │   ├── notifications/    # Planned (Phase 5)
+│       │   ├── analytics/        # Planned (Phase 6)
+│       │   └── audit/            # Planned (Phase 6)
+│       ├── routes/               # ProtectedRoute, RoleRoute, AuthGuards
+│       └── lib/                  # Formatting, redirect allowlist, utils
 └── server/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma
-    │   ├── migrations/
-    │   └── seed.js               # Explicit development-only optional demo data
-    ├── storage/                  # Private uploaded files (gitignored except .gitkeep)
+    │   ├── schema.prisma         # 25 Prisma models (9 active in Phases 1–3A; 16 schema-ready for 3B–6)
+    │   ├── migrations/           # 4 applied MySQL migrations
+    │   └── seed.js               # Planned optional dev seed (not yet created)
+    ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
     │   ├── documents/
     │   └── acknowledgements/
     ├── src/
-    │   ├── index.js              # Server startup, DB check, cron registration, graceful shutdown
+    │   ├── index.js              # Server startup, DB check, graceful shutdown (cron planned Phase 5)
     │   ├── app.js                # Express app factory (exported for Supertest)
-    │   ├── config/               # Env validation (Zod), Prisma singleton, logger, cors, cookies
-    │   ├── middleware/           # auth, authorizeRole, authorizeClientAccess, csrf, validate, rateLimit, errorHandler, upload
-    │   ├── utils/                # AppError, asyncHandler, hash (SHA-256), tokens, csvExport, periodUtils
-    │   ├── jobs/                 # node-cron scheduler (recurring filings, deadline alerts)
-    │   ├── scripts/              # initAdmin.js one-time CLI bootstrap
+    │   ├── config/               # Env validation (Zod), Prisma singleton, cors
+    │   ├── middleware/           # Implemented: auth, authorize, csrf, validate, rateLimit, errorHandler (upload planned Phase 4)
+    │   ├── utils/                # Implemented: AppError, asyncHandler, apiResponse, password, tokens
+    │   ├── jobs/                 # Planned Phase 5 node-cron scheduler (directory not yet created)
+    │   ├── scripts/              # Implemented: initAdmin.js, recoverAdminPassword.js, cliPrompts.js
     │   └── modules/              # Domain-driven backend modules
+    │       ├── health/           # Phase 1: Liveness & live MySQL readiness
     │       ├── auth/             # Phase 2A/2B: Login, refresh, logout, activation, password recovery
     │       ├── users/            # Phase 2B: Admin-only Staff & Client user account provisioning/status
     │       ├── clients/          # Phase 3A: Client CRUD, portal linking, staff assignments & access guard
     │       ├── staff/            # Phase 3A: Staff directory, profile editing & active assignment counts
-    │       ├── services/
-    │       ├── checklists/
-    │       ├── filings/
-    │       ├── documents/
-    │       ├── tasks/
-    │       ├── calendar/
-    │       ├── comments/
-    │       ├── notifications/    # Phase 2B: delivery.service.js (SMTP hook + dev-only Admin outbox)
-    │       ├── analytics/
-    │       └── audit/            # Phase 2A/2B: Audit trail writer (secret-safe metadata)
-    └── tests/                    # Vitest + Supertest integration & unit tests
-        ├── setup/
+    │       ├── services/         # Planned (Phase 3B)
+    │       ├── checklists/       # Planned (Phase 3B)
+    │       ├── filings/          # Planned (Phase 3B)
+    │       ├── documents/        # Planned (Phase 4)
+    │       ├── tasks/            # Planned (Phase 3B)
+    │       ├── calendar/         # Planned (Phase 5)
+    │       ├── comments/         # Planned (Phase 5)
+    │       ├── notifications/    # Phase 2B partial: delivery.service.js only (in-app DB notifications planned Phase 5)
+    │       ├── analytics/        # Planned (Phase 6)
+    │       └── audit/            # Phase 2A/2B/3A: Audit trail writer (standalone /audit-logs API planned Phase 6)
+    └── tests/                    # Vitest + Supertest integration (mocked Prisma) & unit tests
         ├── unit/
         └── integration/
 ```

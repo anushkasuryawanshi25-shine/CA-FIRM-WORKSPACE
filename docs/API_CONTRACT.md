@@ -86,7 +86,7 @@
 - `PATCH /api/v1/clients/:id/assignments/:assignmentId` — `[ADMIN]` + CSRF Update role, deactivate/reactivate, or atomically reassign to another active staff member (`CLIENT_ASSIGNMENT_REASSIGNED` / `CLIENT_ASSIGNMENT_UPDATED`).
 - `DELETE /api/v1/clients/:id/assignments/:assignmentId` — `[ADMIN]` + CSRF Deactivate assignment (`unassignedAt = NOW()`), immediately revoking staff access (`CLIENT_ASSIGNMENT_REMOVED`).
 
-### 2.5 Services & Checklist Templates (`/api/v1/services`, `/api/v1/checklists`)
+### 2.5 Services & Checklist Templates (`/api/v1/services`, `/api/v1/checklists`) *(Planned — Phase 3B)*
 - `GET /api/v1/services` — `[ADMIN | STAFF]` List firm service catalog.
 - `POST /api/v1/services` — `[ADMIN]` Create service.
 - `PATCH /api/v1/services/:id` — `[ADMIN]` Update service.
@@ -97,7 +97,7 @@
 - `POST /api/v1/clients/:clientId/services` — `[ADMIN]` Enroll client in a service (with optional `RecurrenceRule`).
 - `PATCH /api/v1/client-services/:id` — `[ADMIN]` Update enrollment or recurrence rule.
 
-### 2.6 Filings & Acknowledgements (`/api/v1/filings`)
+### 2.6 Filings & Acknowledgements (`/api/v1/filings`) *(Planned — Phase 3B / Evidence in Phase 5)*
 - `GET /api/v1/filings` — `[Role-scoped]` Filter by status, client, service, assignee, delayRisk, period, date range.
 - `POST /api/v1/filings` — `[ADMIN | Assigned STAFF]` Create ad-hoc or period filing (auto-attaches checklist request if specified).
 - `GET /api/v1/filings/:id` — `[Role-scoped]` Full filing detail: status history, readiness breakdown, document requests, tasks, acknowledgements, comments (filtered by visibility for `CLIENT`).
@@ -106,7 +106,7 @@
 - `POST /api/v1/filings/:id/acknowledgements` — `[ADMIN | Assigned STAFF]` Record external filing submission evidence (multipart optional receipt PDF + ARN/SRN/portal/filedAt).
 - `POST /api/v1/filings/recurring/run` — `[ADMIN]` Manually trigger idempotent recurring filing generator.
 
-### 2.7 Document Requests, Uploads & Verification (`/api/v1/document-requests`, `/api/v1/documents`)
+### 2.7 Document Requests, Uploads & Verification (`/api/v1/document-requests`, `/api/v1/documents`) *(Planned — Phase 4)*
 - `GET /api/v1/document-requests` — `[Role-scoped]` List document requests (`CLIENT` sees actionable requests for their entity).
 - `POST /api/v1/document-requests` — `[ADMIN | Assigned STAFF]` Create request from template or custom items.
 - `GET /api/v1/document-requests/:id` — `[Role-scoped]` Request detail with item statuses, versions, and latest review feedback.
@@ -118,13 +118,13 @@
 - `GET /api/v1/documents/:id` — `[Role-scoped]` Document metadata + version history.
 - `GET /api/v1/documents/:id/download` — `[Role-scoped]` Stream latest (or `?versionId=`) file securely with `Content-Disposition: attachment`.
 
-### 2.8 Tasks (`/api/v1/tasks`)
+### 2.8 Tasks (`/api/v1/tasks`) *(Planned — Phase 3B)*
 - `GET /api/v1/tasks` — `[ADMIN | STAFF (assigned/client-scoped)]` Filter by status, priority, assignee, filingId, clientId, overdue.
 - `POST /api/v1/tasks` — `[ADMIN | Assigned STAFF]` Create task.
 - `PATCH /api/v1/tasks/:id` — `[ADMIN | Assigned STAFF]` Update status, priority, assignee, dueDate.
 - `DELETE /api/v1/tasks/:id` — `[ADMIN | Creator STAFF]` Cancel/remove non-completed task.
 
-### 2.9 Calendar, Comments & Notifications
+### 2.9 Calendar, Comments & Notifications *(Planned — Phase 5)*
 - `GET /api/v1/calendar/events` — `[Role-scoped]` Unified FullCalendar events (`statutory_due`, `internal_due`, `task_due`) for `?start=&end=`.
 - `GET /api/v1/filings/:filingId/comments` — `[Role-scoped]` List comments (`CLIENT` receives `CLIENT_VISIBLE` only).
 - `POST /api/v1/filings/:filingId/comments` — `[Role-scoped]` Post comment (`CLIENT` forced to `CLIENT_VISIBLE`; Staff/Admin may choose `INTERNAL_ONLY` or `CLIENT_VISIBLE`).
@@ -132,7 +132,7 @@
 - `PATCH /api/v1/notifications/:id/read` — `[Recipient]` Mark notification read.
 - `POST /api/v1/notifications/read-all` — `[Authenticated]` Mark all unread notifications read.
 
-### 2.10 Intelligence, Dashboards, Reports & Audit
+### 2.10 Intelligence, Dashboards, Reports & Audit *(Planned — Phase 6)*
 - `GET /api/v1/dashboard/summary` — `[Role-specific]` Real-time KPIs, action queues, and charts data for `ADMIN`, `STAFF`, or `CLIENT`.
 - `GET /api/v1/analytics/bottlenecks` — `[ADMIN]` Stage dwell times, rejection hotspots, overdue breakdown.
 - `GET /api/v1/reports/filings/export` — `[ADMIN | STAFF (scoped)]` Download CSV or JSON filing compliance report.

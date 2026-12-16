@@ -30,7 +30,7 @@ Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks
 
 ---
 
-## 2. Filing Lifecycle State Machine
+## 2. Filing Lifecycle State Machine *(Planned — Phase 3B / Evidence Gate in Phase 5)*
 
 ### 2.1 Primary Happy Path
 `CREATED` → `AWAITING_DOCUMENTS` → `READY_FOR_PREPARATION` → `IN_PREPARATION` → `UNDER_CA_REVIEW` → `READY_TO_FILE` → `FILED` → `COMPLETED`
@@ -72,7 +72,7 @@ Every transition executes inside `prisma.$transaction`:
 
 ---
 
-## 3. Document Request & Verification Workflow
+## 3. Document Request & Verification Workflow *(Planned — Phase 4)*
 
 ### 3.1 Item-Level State Machine
 `REQUESTED` → `SUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`

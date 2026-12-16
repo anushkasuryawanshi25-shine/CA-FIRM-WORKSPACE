@@ -10,6 +10,7 @@
 ---
 
 ## 2. Schema Entities, Columns, Constraints & Indexes
+*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.2** plus **`audit_logs`** are active in **Phases 1–3A**; Sections **2.3–2.6** excluding `audit_logs` are **schema-ready in MySQL and reserved for Phases 3B–6**.)*
 
 ### 2.1 Identity, Sessions & Onboarding
 1. **`users`** (`User`)
@@ -38,7 +39,7 @@
    - Constraints: `UNIQUE (clientId, staffProfileId)` (prevents duplicate active assignments per client-staff pair; role or `isActive` updated in place).
    - Indexes: `(staffProfileId, isActive)`.
 
-### 2.3 Services, Templates & Recurrence
+### 2.3 Services, Templates & Recurrence *(Schema-Ready — Planned Phase 3B / Phase 5)*
 8. **`services`** (`Service`)
    - `id` (PK, UUID), `code` (Unique, VarChar(40)), `name` (VarChar(150)), `category` (Enum: `GST`, `INCOME_TAX`, `TDS`, `ROC`, `AUDIT`, `ACCOUNTING`, `OTHER`), `description` (Text, nullable), `defaultFrequency` (Enum: `MONTHLY`, `QUARTERLY`, `ANNUAL`, `ONE_TIME`), `requiresReceiptFile` (Boolean, default `true`), `isActive` (Boolean, default `true`), `createdAt`, `updatedAt`.
 9. **`checklist_templates`** (`ChecklistTemplate`)
@@ -53,7 +54,7 @@
 12. **`recurrence_rules`** (`RecurrenceRule`)
     - `id` (PK, UUID), `clientServiceId` (Unique FK → `client_services.id` ON DELETE CASCADE), `frequency` (Enum: `MONTHLY`, `QUARTERLY`, `ANNUAL`), `generationDayOfMonth` (Int, default `1`), `internalDueDayOffset` (Int, default `10`), `statutoryDueDayOffset` (Int, default `20`), `isActive` (Boolean, default `true`), `lastGeneratedPeriodKey` (VarChar(32), nullable), `lastRunAt` (DateTime, nullable), `createdAt`, `updatedAt`.
 
-### 2.4 Filings, Status History & Acknowledgements
+### 2.4 Filings, Status History & Acknowledgements *(Schema-Ready — Planned Phase 3B / Phase 5)*
 13. **`filings`** (`Filing`)
     - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE RESTRICT), `serviceId` (FK → `services.id` ON DELETE RESTRICT), `clientServiceId` (FK → `client_services.id` ON DELETE SET NULL, nullable), `assignedStaffId` (FK → `staff_profiles.id` ON DELETE SET NULL, nullable), `reviewerAdminId` (FK → `users.id` ON DELETE SET NULL, nullable), `filingPeriodKey` (VarChar(40)), `periodLabel` (VarChar(100)), `financialYear` (VarChar(20)), `status` (Enum: `CREATED`, `AWAITING_DOCUMENTS`, `READY_FOR_PREPARATION`, `IN_PREPARATION`, `UNDER_CA_REVIEW`, `READY_TO_FILE`, `FILED`, `COMPLETED`, `ON_HOLD`, `CORRECTION_REQUIRED`, `CANCELLED`), `previousActiveStatus` (Enum `FilingStatus`, nullable), `priority` (Enum: `LOW`, `MEDIUM`, `HIGH`, `URGENT`, default `MEDIUM`), `internalDueDate` (DateTime), `statutoryDueDate` (DateTime), `readinessScore` (Int, default `0`), `delayRisk` (Enum: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`, default `LOW`), `isRecurring` (Boolean, default `false`), `filedAt` (DateTime, nullable), `completedAt` (DateTime, nullable), `cancelledAt` (DateTime, nullable), `createdById` (FK → `users.id`), `createdAt`, `updatedAt`.
     - Constraints: `UNIQUE (clientServiceId, filingPeriodKey)` — guarantees duplicate recurring filings cannot exist for the same client service and period even under concurrent triggers.
@@ -65,7 +66,7 @@
     - `id` (PK, UUID), `filingId` (FK → `filings.id` ON DELETE CASCADE), `acknowledgementNumber` (VarChar(120)), `portalName` (VarChar(100)), `filedAt` (DateTime), `referenceNotes` (Text, nullable), `receiptDocumentId` (FK → `documents.id` ON DELETE SET NULL, nullable), `recordedById` (FK → `users.id`), `verifiedById` (FK → `users.id`, nullable), `verifiedAt` (DateTime, nullable), `createdAt`, `updatedAt`.
     - Indexes: `(filingId)`, `(acknowledgementNumber)`.
 
-### 2.5 Documents, Requests, Versions & Reviews
+### 2.5 Documents, Requests, Versions & Reviews *(Schema-Ready — Planned Phase 4)*
 16. **`document_requests`** (`DocumentRequest`)
     - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `title` (VarChar(200)), `instructions` (Text, nullable), `dueDate` (DateTime, nullable), `status` (Enum: `OPEN`, `PARTIALLY_SUBMITTED`, `UNDER_REVIEW`, `COMPLETED`, `CANCELLED`), `createdById` (FK → `users.id`), `createdAt`, `updatedAt`.
     - Indexes: `(clientId, status)`, `(filingId)`.
@@ -83,7 +84,7 @@
     - `id` (PK, UUID), `requestItemId` (FK → `request_items.id` ON DELETE CASCADE), `documentVersionId` (FK → `document_versions.id` ON DELETE CASCADE), `reviewerId` (FK → `users.id`), `decision` (Enum: `UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED`), `remarks` (Text, nullable), `reviewedAt` (DateTime, default `now()`).
     - Indexes: `(requestItemId, reviewedAt)`.
 
-### 2.6 Tasks, Collaboration, Notifications & Audit
+### 2.6 Tasks, Collaboration, Notifications & Audit *(Schema-Ready — Planned Phase 3B / Phase 5; `audit_logs` Active Since Phase 2A)*
 21. **`tasks`** (`Task`)
     - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `title` (VarChar(200)), `description` (Text, nullable), `status` (Enum: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `CANCELLED`), `priority` (Enum: `LOW`, `MEDIUM`, `HIGH`, `URGENT`, default `MEDIUM`), `assignedToId` (FK → `staff_profiles.id` ON DELETE SET NULL, nullable), `createdById` (FK → `users.id`), `dueDate` (DateTime, nullable), `completedAt` (DateTime, nullable), `createdAt`, `updatedAt`.
     - Indexes: `(assignedToId, status)`, `(filingId, status)`, `(dueDate)`.
