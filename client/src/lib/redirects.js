@@ -5,9 +5,16 @@ export const ROLE_DEFAULT_HOME = Object.freeze({
 });
 
 const ROLE_ALLOWED_DESTINATIONS = Object.freeze({
-  ADMIN: new Set(['/admin', '/admin/users', '/change-password', '/system/diagnostics']),
-  STAFF: new Set(['/staff', '/change-password']),
-  CLIENT: new Set(['/client', '/change-password']),
+  ADMIN: new Set([
+    '/admin',
+    '/admin/clients',
+    '/admin/staff',
+    '/admin/users',
+    '/change-password',
+    '/system/diagnostics',
+  ]),
+  STAFF: new Set(['/staff', '/staff/clients', '/change-password']),
+  CLIENT: new Set(['/client', '/client/profile', '/change-password']),
 });
 
 /**

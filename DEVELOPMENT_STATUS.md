@@ -1,8 +1,8 @@
 # Development Status (`DEVELOPMENT_STATUS.md`)
 
 **Project**: Digital Document and Filing Tracking System for CA Firms
-**Last Updated**: 2026-12-15
-**Current Phase**: Phase 2A (Authentication, Session Management & Security) — **Done (Ready for Phase 2B)**
+**Last Updated**: 2026-12-16
+**Current Phase**: Phase 3A (Client Management, Staff Assignment & Access Control) — **Done (Pending Manual Acceptance)**
 
 ---
 
@@ -14,7 +14,8 @@
 | **1** | Foundation & Database | **Done** | Scaffolded `client/` & `server/`, layered Express app, live health & MySQL readiness endpoints, 24-table Prisma schema + applied SQL migration (`20261215000000_init`), Tailwind tokens & reusable UI primitives, header toast overlap fix, Postman collection, Vitest + Supertest tests |
 | **2A** | Authentication, Session Management & Security | **Done** | Incremental `auth_refresh_tokens` migration, `initAdmin.js` CLI, `bcryptjs` 72-byte safe password policy, short-lived JWT access + rotating `HttpOnly` refresh cookies with reuse detection, double-submit CSRF, IP + account rate limiting, audit logging, split-screen login UI, protected/role-guarded routes, change-password flow, 25 automated tests, Postman auth suite |
 | **2B** | Staff & Client Onboarding, Activation & Recovery | **Done (Pending Manual Acceptance)** | Schema/migration (`add_account_token_revocation`), Admin user provisioning (`STAFF`/`CLIENT`), activation (`/activate`), password recovery (`/forgot-password`, `/reset-password`), dev outbox, automated tests, Postman suite & docs complete |
-| **3** | Services, Filings & Tasks | **Pending** | Service catalog, checklist templates, filing state machine + history, tasks & filing workspace |
+| **3A** | Client Management, Staff Assignment & Access Control | **Done (Pending Manual Acceptance)** | `Client.contactPerson`/`onboardingDate` + index migration (`20261216004000_add_client_contact_onboarding_fields`), Client CRUD, `ClientUser` portal linking, `StaffProfile` directory, `ClientAssignment` workflows & atomic reassignment, `assertClientAccess` RBAC & safe DTOs, Admin/Staff/Client UI pages, automated tests, Postman folder `04` & docs |
+| **3B** | Services, Checklists, Filings & Tasks | **Pending** | Service catalog, checklist templates, filing state machine + history, tasks & filing workspace |
 | **4** | Document Lifecycle | **Pending** | Multer private storage, SHA-256 duplicate detection, request checklists, uploads, reviews, versioning |
 | **5** | Automation, Calendar & Communication | **Pending** | `node-cron` recurring filings, FullCalendar, contextual comments/notes, notifications, evidence gate |
 | **6** | Intelligence, Dashboards & Reporting | **Pending** | Readiness score, delay risk, bottleneck analytics, assignment suggestions, Recharts dashboards, CSV exports |
@@ -87,3 +88,15 @@
 - [x] **Automated Tests**: Phase 2B backend provisioning/recovery integration tests (`server/tests/integration/provisioning-and-recovery.test.js`) + frontend Phase 2B component/page regression tests (`client/tests/phase2b-pages.test.jsx`).
 - [x] **Postman & Documentation**: `03. Account Provisioning & Recovery` Postman folder (`postman/ca-firm-api.postman_collection.json`, `postman/ca-firm-local.postman_environment.json`) + updated `README.md`, `DEVELOPMENT_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACT.md`, `docs/DATABASE_DESIGN.md`, and `docs/WORKFLOWS.md`.
 - **Verification Scope Note**: Backend Vitest suites use mocked Prisma/DB helpers for controller/router integration tests while preserving `ca_firm_workspace` intact; live MySQL schema/migration parity was verified directly against `ca_firm_workspace`, alongside live HTTP smoke probes against `server/src/index.js` and Vite production build (`client/dist`). End-to-end interactive browser & Postman testing with a live `ADMIN` user remains for manual acceptance.
+
+---
+
+## 7. Phase 3A Implementation Checklist (2026-12-16)
+- [x] **Schema & Incremental Migration**: Added `contactPerson` & `onboardingDate` to `Client` (`clients`) + composite index `clients_entityType_status_idx` (`20261216004000_add_client_contact_onboarding_fields`); verified `ca_firm_workspace` schema parity and offline `mysqldump` backup outside Git.
+- [x] **Backend Clients, Staff, Portal Mapping & Assignments**: Implemented `clients.validation.js`, `clients.access.js`, `clients.service.js`, `clients.controller.js`, `clients.routes.js`, `staff.validation.js`, `staff.service.js`, `staff.controller.js`, `staff.routes.js`, `app.js`, and `auth.service.js` (`USER_PROFILE_INCLUDE`).
+- [x] **Frontend Pages & Role Workspaces**: Implemented `clients.api.js`, `staff.api.js`, `clientConstants.js`, `ClientFormDialog.jsx`, `ClientsManagementPage.jsx`, `ClientDetailsPage.jsx`, `StaffManagementPage.jsx`, `StaffClientsPage.jsx`, `ClientPortalHomePage.jsx`, `ClientPortalProfilePage.jsx`, and updated `WorkspaceHomePage.jsx`, `WorkspaceShell.jsx`, `ClientShell.jsx`, `redirects.js`, `App.jsx`.
+- [x] **Automated Tests & Postman**: Added `server/tests/unit/clients-validation.test.js`, `server/tests/integration/clients-and-staff.test.js`, `client/tests/phase3a-pages.test.jsx`, and Postman folder `04. Client Management & Staff Assignment` (`postman/ca-firm-api.postman_collection.json`, `postman/ca-firm-local.postman_environment.json`).
+- [x] **Verification & Documentation**: Updated `README.md`, `DEVELOPMENT_STATUS.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_DESIGN.md`, and `docs/WORKFLOWS.md`.
+- **Migration Diagnosis Note**: In `_prisma_migrations`, `20261215131155_add_account_token_revocation` has a historical rolled-back row (`checksum 59b60914...`, `rolled_back_at = 2026-12-15T13:34:39.522Z`) prior to its active applied row (`4d7f49b2...`, exact checksum match). `prisma migrate dev` flags that historical mismatch and suggests reset; `prisma migrate deploy` + `prisma migrate status` + `prisma migrate diff --exit-code` confirm all 4 applied migrations match `schema.prisma` cleanly with zero drift. Database backup taken before schema changes outside Git (`scratch/ca_firm_workspace_backup_20261216.sql`).
+- **Pending Manual Acceptance Items**: Interactive browser & Postman acceptance for Phase 2B (Account Activation, Forgot/Reset Password) and Phase 3A (Client CRUD, Staff Assignment, Portal Linking, and role switching against live MySQL; `TEST_DATABASE_URL` not yet configured for automated real-DB tests).
+- **Local CLI Admin Password Recovery Added (2026-12-16)**: Added `server/src/scripts/recoverAdminPassword.js` (`npm --prefix server run recover-admin-password`) + shared `server/src/scripts/cliPrompts.js` to recover an existing `ACTIVE` `ADMIN` account locally when SMTP is unconfigured, reusing `hashPassword` and `revokeUserSessions`, revoking unused `PASSWORD_RESET` tokens, and logging `ADMIN_PASSWORD_RECOVERED_CLI`.

@@ -64,24 +64,27 @@
 - `POST /api/v1/users/:id/resend-activation` — `[ADMIN]` Revoke prior unused activation tokens and issue a fresh activation invitation.
 - `GET /api/v1/dev/outbox`, `DELETE /api/v1/dev/outbox` — `[ADMIN, Development Only when EMAIL_PROVIDER=none]` Inspect/clear in-memory development links.
 
-### 2.3 Staff Management (`/api/v1/staff`)
-- `GET /api/v1/staff` — `[ADMIN]` List staff with active filing/task workload counts.
-- `POST /api/v1/staff` — `[ADMIN]` Create staff user (`PENDING_ACTIVATION`) + `StaffProfile` + activation token.
-- `GET /api/v1/staff/:id` — `[ADMIN | Self]` Get staff profile, assignments, and workload metrics.
-- `PATCH /api/v1/staff/:id` — `[ADMIN]` Update staff profile, capacity, availability, or account status.
-- `POST /api/v1/staff/:id/reissue-activation` — `[ADMIN]` Reissue activation token for unactivated staff.
-- `GET /api/v1/staff/suggestions` — `[ADMIN]` Rank eligible staff for a client/filing based on workload & assignment familiarity.
+### 2.3 Staff Management (`/api/v1/staff`) — Phase 3A Implemented
+- `GET /api/v1/staff` — `[ADMIN]` Search/filter staff profiles (`employeeCode`, `designation`, `department`, `status`, `isAvailable`, `assignableOnly`) with genuine active assigned client counts & summaries. (Staff account provisioning & enable/disable live in `/api/v1/users`.)
+- `GET /api/v1/staff/:id` — `[ADMIN | Self]` Get staff profile and active client assignments (`STAFF` restricted strictly to own profile).
+- `PATCH /api/v1/staff/:id` — `[ADMIN]` + CSRF Update professional profile fields (`employeeCode`, `designation`, `department`, `maxActiveFilings`, `isAvailable`, `joinedAt`).
+- *(Planned Phase 6)* `GET /api/v1/staff/suggestions` — `[ADMIN]` Automated assignment workload ranking.
 
-### 2.4 Client Management (`/api/v1/clients`)
-- `GET /api/v1/clients` — `[ADMIN: all | STAFF: assigned | CLIENT: own]` Search, filter by status/entityType.
-- `POST /api/v1/clients` — `[ADMIN]` Create client profile.
-- `GET /api/v1/clients/:id` — `[ADMIN | Assigned STAFF | Linked CLIENT]` 360-degree client summary (profile, active services, assignments, filing counts, open document requests).
-- `PATCH /api/v1/clients/:id` — `[ADMIN]` Update client details/status.
-- `GET /api/v1/clients/:id/assignments` — `[ADMIN | Assigned STAFF]` List assigned staff.
-- `PUT /api/v1/clients/:id/assignments` — `[ADMIN]` Assign/update/deactivate staff assignments for client.
-- `GET /api/v1/clients/:id/users` — `[ADMIN | Assigned STAFF]` List linked portal users.
-- `POST /api/v1/clients/:id/users` — `[ADMIN]` Create/link `CLIENT` portal user (`PENDING_ACTIVATION` + activation token).
-- `PATCH /api/v1/clients/:id/users/:clientUserId` — `[ADMIN]` Activate/deactivate/update primary contact flag.
+### 2.4 Client Management, Portal Linking & Staff Assignments (`/api/v1/clients`) — Phase 3A Implemented
+- `GET /api/v1/clients` — `[ADMIN: all | STAFF: active assigned | CLIENT: active linked]` Server-side pagination, search (`clientCode`, `legalName`, `tradeName`, `PAN`, `GSTIN`, `contactPerson`, `primaryEmail`), filters (`entityType`, `status`), sorting, and genuine status counts.
+- `POST /api/v1/clients` — `[ADMIN]` + CSRF Create individual or business client profile (optional GSTIN, PAN/GSTIN/TAN/CIN/PIN validation, `CLIENT_CREATED` audit event).
+- `GET /api/v1/clients/:id` — `[ADMIN | Assigned STAFF | Linked CLIENT]` Role-scoped DTO (`CLIENT` excludes `internalSummary`, `assignments`, `clientUsers`, `createdBy`, and `auditLogs`; `INACTIVE` clients denied to `STAFF`/`CLIENT`).
+- `PATCH /api/v1/clients/:id` — `[ADMIN]` + CSRF Update permitted client fields (`CLIENT_UPDATED` audit event).
+- `PATCH /api/v1/clients/:id/status` — `[ADMIN]` + CSRF Non-destructive status transition (`ONBOARDING` / `ACTIVE` / `INACTIVE`, `CLIENT_STATUS_CHANGED` audit event).
+- `GET /api/v1/clients/:id/users` — `[ADMIN | Assigned STAFF]` List linked client portal accounts.
+- `GET /api/v1/clients/:id/eligible-users` — `[ADMIN]` List unmapped `ACTIVE`/`PENDING_ACTIVATION` `CLIENT`-role accounts eligible for linking.
+- `POST /api/v1/clients/:id/users` — `[ADMIN]` + CSRF Link an existing eligible `CLIENT`-role account (`CLIENT_USER_LINKED`; atomic primary-contact handling; rejects non-`CLIENT` or duplicate mappings).
+- `PATCH /api/v1/clients/:id/users/:clientUserId` — `[ADMIN]` + CSRF Update designation, primary contact flag, or active status.
+- `DELETE /api/v1/clients/:id/users/:clientUserId` — `[ADMIN]` + CSRF Immediately unlink portal account and revoke client visibility (`CLIENT_USER_UNLINKED`).
+- `GET /api/v1/clients/:id/assignments` — `[ADMIN | Assigned STAFF]` List client staff assignments (`?includeInactive=true` for Admin audit review).
+- `POST /api/v1/clients/:id/assignments` — `[ADMIN]` + CSRF Assign an active `STAFF` user (`PRIMARY`, `SECONDARY`, `REVIEWER`) cleanly preventing duplicates (`CLIENT_ASSIGNMENT_CREATED`).
+- `PATCH /api/v1/clients/:id/assignments/:assignmentId` — `[ADMIN]` + CSRF Update role, deactivate/reactivate, or atomically reassign to another active staff member (`CLIENT_ASSIGNMENT_REASSIGNED` / `CLIENT_ASSIGNMENT_UPDATED`).
+- `DELETE /api/v1/clients/:id/assignments/:assignmentId` — `[ADMIN]` + CSRF Deactivate assignment (`unassignedAt = NOW()`), immediately revoking staff access (`CLIENT_ASSIGNMENT_REMOVED`).
 
 ### 2.5 Services & Checklist Templates (`/api/v1/services`, `/api/v1/checklists`)
 - `GET /api/v1/services` — `[ADMIN | STAFF]` List firm service catalog.

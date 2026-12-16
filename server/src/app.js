@@ -7,6 +7,8 @@ import { env } from './config/env.js';
 import healthRoutes from './modules/health/health.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
+import clientsRoutes from './modules/clients/clients.routes.js';
+import staffRoutes from './modules/staff/staff.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { requireRole } from './middleware/authorize.middleware.js';
 import { csrfProtection } from './middleware/csrf.middleware.js';
@@ -38,6 +40,12 @@ export function createApp() {
 
   // Admin-only user provisioning & account management endpoints
   app.use('/api/v1/users', usersRoutes);
+
+  // Client management, portal account mapping & staff assignment endpoints
+  app.use('/api/v1/clients', clientsRoutes);
+
+  // Staff profile & assignment directory endpoints
+  app.use('/api/v1/staff', staffRoutes);
 
   // Admin-protected system diagnostics endpoint
   app.get(

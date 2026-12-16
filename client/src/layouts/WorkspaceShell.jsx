@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Activity, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
+import { Activity, Briefcase, Building2, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -9,14 +9,17 @@ import { Button } from '@/components/ui/Button';
 
 const ROLE_NAV_ITEMS = {
   ADMIN: [
-    { to: '/admin', label: 'Admin Workspace', icon: LayoutDashboard },
-    { to: '/admin/users', label: 'User Management', icon: Users },
-    { to: '/change-password', label: 'Change Password', icon: KeyRound },
-    { to: '/system/diagnostics', label: 'System Diagnostics', icon: Activity },
+    { to: '/admin', label: 'Admin Workspace', icon: LayoutDashboard, end: true },
+    { to: '/admin/clients', label: 'Clients', icon: Building2, end: false },
+    { to: '/admin/staff', label: 'Staff Directory', icon: Briefcase, end: true },
+    { to: '/admin/users', label: 'User Management', icon: Users, end: true },
+    { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
+    { to: '/system/diagnostics', label: 'System Diagnostics', icon: Activity, end: true },
   ],
   STAFF: [
-    { to: '/staff', label: 'Staff Workspace', icon: LayoutDashboard },
-    { to: '/change-password', label: 'Change Password', icon: KeyRound },
+    { to: '/staff', label: 'Staff Workspace', icon: LayoutDashboard, end: true },
+    { to: '/staff/clients', label: 'My Clients', icon: Building2, end: false },
+    { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
   ],
 };
 
@@ -85,7 +88,7 @@ export function WorkspaceShell() {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end
+                end={item.end !== false}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
                   cn(

@@ -1,11 +1,11 @@
 import path from 'node:path';
-import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { prisma as defaultPrisma } from '../config/prisma.js';
 import { hashPassword } from '../utils/password.js';
 import { recordAuditEvent } from '../modules/audit/audit.service.js';
 import { AppError } from '../utils/AppError.js';
+import { promptHidden, promptQuestion } from './cliPrompts.js';
 
 const initAdminSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(150),
@@ -87,87 +87,25 @@ export async function createInitialAdmin(input, prismaClient = defaultPrisma) {
   );
 }
 
-function promptQuestion(rl, query) {
-  return new Promise((resolve) => rl.question(query, resolve));
-}
-
-function promptHidden(query) {
-  return new Promise((resolve, reject) => {
-    if (!process.stdin.isTTY) {
-      reject(
-        new Error(
-          'Interactive hidden input requires a TTY. Provide ADMIN_INIT_NAME, ADMIN_INIT_EMAIL, and ADMIN_INIT_PASSWORD via environment variables.'
-        )
-      );
-      return;
-    }
-
-    const stdin = process.stdin;
-    const stdout = process.stdout;
-    stdout.write(query);
-
-    const wasRaw = stdin.isRaw;
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.setEncoding('utf8');
-
-    let value = '';
-    const onData = (char) => {
-      if (char === '\r' || char === '\n' || char === '\u0004') {
-        stdin.setRawMode(Boolean(wasRaw));
-        stdin.pause();
-        stdin.removeListener('data', onData);
-        stdout.write('\n');
-        resolve(value);
-        return;
-      }
-      if (char === '\u0003') {
-        stdin.setRawMode(Boolean(wasRaw));
-        stdin.pause();
-        stdin.removeListener('data', onData);
-        stdout.write('\n');
-        reject(new Error('Initialization cancelled by user'));
-        return;
-      }
-      if (char === '\u007f' || char === '\b') {
-        if (value.length > 0) {
-          value = value.slice(0, -1);
-          stdout.write('\b \b');
-        }
-        return;
-      }
-      value += char;
-      stdout.write('*');
-    };
-
-    stdin.on('data', onData);
-  });
-}
-
 async function runCli() {
   let fullName = process.env.ADMIN_INIT_NAME?.trim() || '';
   let email = process.env.ADMIN_INIT_EMAIL?.trim() || '';
   let password = process.env.ADMIN_INIT_PASSWORD || '';
 
   if (!fullName || !email || !password) {
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stdout,
-    });
-    try {
-      if (!fullName) {
-        fullName = (await promptQuestion(rl, 'Initial Admin Full Name: ')).trim();
-      }
-      if (!email) {
-        email = (await promptQuestion(rl, 'Initial Admin Email: ')).trim();
-      }
-    } finally {
-      rl.close();
+    if (!fullName) {
+      fullName = (await promptQuestion('Initial Admin Full Name: ')).trim();
+    }
+    if (!email) {
+      email = (await promptQuestion('Initial Admin Email: ')).trim();
     }
 
     if (!password) {
-      password = await promptHidden('Initial Admin Password (min 10 chars, <= 72 bytes, mixed + special): ');
-      const confirm = await promptHidden('Confirm Password: ');
+      password = await promptHidden(
+        'Initial Admin Password (min 10 chars, <= 72 bytes, mixed + special): ',
+        'Initialization cancelled by user'
+      );
+      const confirm = await promptHidden('Confirm Password: ', 'Initialization cancelled by user');
       if (password !== confirm) {
         throw new AppError(400, 'PASSWORD_MISMATCH', 'Passwords do not match.');
       }

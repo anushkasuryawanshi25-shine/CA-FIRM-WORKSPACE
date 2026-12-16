@@ -15,6 +15,12 @@ import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { UnauthorizedPage } from '@/features/auth/UnauthorizedPage';
 import { WorkspaceHomePage } from '@/features/workspace/WorkspaceHomePage';
 import { UsersManagementPage } from '@/features/users/UsersManagementPage';
+import { ClientsManagementPage } from '@/features/clients/ClientsManagementPage';
+import { ClientDetailsPage } from '@/features/clients/ClientDetailsPage';
+import { StaffManagementPage } from '@/features/staff/StaffManagementPage';
+import { StaffClientsPage } from '@/features/clients/StaffClientsPage';
+import { ClientPortalHomePage } from '@/features/clients/ClientPortalHomePage';
+import { ClientPortalProfilePage } from '@/features/clients/ClientPortalProfilePage';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
 
 const queryClient = new QueryClient({
@@ -57,6 +63,9 @@ export default function App() {
                 <Route element={<RoleRoute allowedRoles={['ADMIN']} />}>
                   <Route element={<WorkspaceShell />}>
                     <Route path="/admin" element={<WorkspaceHomePage />} />
+                    <Route path="/admin/clients" element={<ClientsManagementPage />} />
+                    <Route path="/admin/clients/:id" element={<ClientDetailsPage />} />
+                    <Route path="/admin/staff" element={<StaffManagementPage />} />
                     <Route path="/admin/users" element={<UsersManagementPage />} />
                     <Route path="/system/diagnostics" element={<SystemStatusPage />} />
                   </Route>
@@ -65,12 +74,15 @@ export default function App() {
                 <Route element={<RoleRoute allowedRoles={['STAFF']} />}>
                   <Route element={<WorkspaceShell />}>
                     <Route path="/staff" element={<WorkspaceHomePage />} />
+                    <Route path="/staff/clients" element={<StaffClientsPage />} />
+                    <Route path="/staff/clients/:id" element={<ClientDetailsPage />} />
                   </Route>
                 </Route>
 
                 <Route element={<RoleRoute allowedRoles={['CLIENT']} />}>
                   <Route element={<ClientShell />}>
-                    <Route path="/client" element={<WorkspaceHomePage />} />
+                    <Route path="/client" element={<ClientPortalHomePage />} />
+                    <Route path="/client/profile" element={<ClientPortalProfilePage />} />
                   </Route>
                 </Route>
 

@@ -72,8 +72,8 @@ ca-firm-workspace/
     │   └── modules/              # Domain-driven backend modules
     │       ├── auth/             # Phase 2A/2B: Login, refresh, logout, activation, password recovery
     │       ├── users/            # Phase 2B: Admin-only Staff & Client user account provisioning/status
-    │       ├── clients/
-    │       ├── staff/
+    │       ├── clients/          # Phase 3A: Client CRUD, portal linking, staff assignments & access guard
+    │       ├── staff/            # Phase 3A: Staff directory, profile editing & active assignment counts
     │       ├── services/
     │       ├── checklists/
     │       ├── filings/

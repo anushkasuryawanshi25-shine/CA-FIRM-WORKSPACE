@@ -103,6 +103,13 @@ Every transition executes inside `prisma.$transaction`:
 
 ---
 
+## 4B. Client Management, Portal Linking & Staff Assignment Workflow (Phase 3A)
+1. **Client Onboarding & Lifecycle (`ONBOARDING` → `ACTIVE` → `INACTIVE`)**: `ADMIN` creates individual or business `Client` profiles (`POST /api/v1/clients`), validates PAN/GSTIN/TAN/CIN/PIN code formats without forcing GSTIN on non-GST entities or fake email/phone uniqueness, and manages status transitions via `PATCH /api/v1/clients/:id/status`. `INACTIVE` archives clients non-destructively while blocking operational `STAFF` and `CLIENT` access.
+2. **Client Portal Mapping (`ClientUser`)**: Only existing eligible `CLIENT`-role accounts (`ACTIVE` or `PENDING_ACTIVATION`) may be linked (`POST /api/v1/clients/:id/users`). Duplicate active links are rejected (`409`). Setting `isPrimaryContact` updates sibling links atomically inside `prisma.$transaction`. Unlinking (`DELETE /api/v1/clients/:id/users/:clientUserId`) or setting `isActive: false` revokes portal visibility immediately on the next request (`assertClientAccess`). Client DTOs strip `internalSummary`, `assignments`, `createdBy`, and `auditLogs`.
+3. **Staff Assignments & Access Enforcement (`ClientAssignment`)**: Only `ACTIVE` `STAFF` accounts can be assigned (`PRIMARY`, `SECONDARY`, or `REVIEWER`). Duplicate active `(clientId, staffProfileId)` links are rejected (`409`); reassignment atomically closes the old assignment (`isActive = false`, `unassignedAt`) and creates/reactivates the target assignment inside `prisma.$transaction`. Removing an assignment or suspending a staff account immediately denies `STAFF` access to `/api/v1/clients/:id` (`403`) on subsequent backend requests.
+
+---
+
 ## 5. Recurring Filing Generation Workflow
 1. `ClientService` stores active service enrollment for a client along with an optional `RecurrenceRule` (`MONTHLY`, `QUARTERLY`, `ANNUAL`, `CUSTOM_CRON`, `dayOfMonthTrigger`, `statutoryDueDayOffset`, `internalDueDayOffset`).
 2. `node-cron` runs daily (e.g., `01:00` server time) — and `ADMIN` can also trigger a manual run via `POST /api/v1/filings/recurring/run`.

@@ -286,12 +286,14 @@ model Client {
   gstin           String?      @unique @db.VarChar(15)
   tan             String?      @db.VarChar(10)
   cin             String?      @db.VarChar(21)
+  contactPerson   String?      @db.VarChar(150)
   primaryEmail    String?      @db.VarChar(191)
   primaryPhone    String?      @db.VarChar(30)
   addressLine     String?      @db.VarChar(500)
   city            String?      @db.VarChar(100)
   state           String?      @db.VarChar(100)
   pincode         String?      @db.VarChar(12)
+  onboardingDate  DateTime?    @db.Date
   status          ClientStatus @default(ONBOARDING)
   internalSummary String?      @db.Text
   createdById     String       @db.Char(36)
@@ -309,6 +311,7 @@ model Client {
   comments         Comment[]
 
   @@index([status])
+  @@index([entityType, status])
   @@index([legalName])
   @@map("clients")
 }

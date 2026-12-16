@@ -37,6 +37,7 @@ export function sanitizeUser(user) {
             id: cu.client.id,
             clientCode: cu.client.clientCode,
             legalName: cu.client.legalName,
+            status: cu.client.status,
             designation: cu.designation,
             isPrimaryContact: cu.isPrimaryContact,
           })),
@@ -55,7 +56,10 @@ const USER_PROFILE_INCLUDE = {
     },
   },
   clientUsers: {
-    where: { isActive: true },
+    where: {
+      isActive: true,
+      client: { status: { not: 'INACTIVE' } },
+    },
     select: {
       designation: true,
       isPrimaryContact: true,
@@ -64,6 +68,7 @@ const USER_PROFILE_INCLUDE = {
           id: true,
           clientCode: true,
           legalName: true,
+          status: true,
         },
       },
     },

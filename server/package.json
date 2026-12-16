@@ -7,6 +7,7 @@
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
     "init-admin": "node src/scripts/initAdmin.js",
+    "recover-admin-password": "node src/scripts/recoverAdminPassword.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "prisma:generate": "prisma generate",
