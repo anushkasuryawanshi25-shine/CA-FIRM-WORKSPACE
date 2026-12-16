@@ -9,6 +9,8 @@ import authRoutes from './modules/auth/auth.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
 import clientsRoutes from './modules/clients/clients.routes.js';
 import staffRoutes from './modules/staff/staff.routes.js';
+import servicesRoutes from './modules/services/services.routes.js';
+import checklistsRoutes from './modules/checklists/checklists.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { requireRole } from './middleware/authorize.middleware.js';
 import { csrfProtection } from './middleware/csrf.middleware.js';
@@ -46,6 +48,10 @@ export function createApp() {
 
   // Staff profile & assignment directory endpoints
   app.use('/api/v1/staff', staffRoutes);
+
+  // Service catalog & checklist template endpoints (Phase 3B Batch 1)
+  app.use('/api/v1/services', servicesRoutes);
+  app.use('/api/v1/checklists', checklistsRoutes);
 
   // Admin-protected system diagnostics endpoint
   app.get(

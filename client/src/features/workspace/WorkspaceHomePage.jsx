@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, Briefcase, Building2, KeyRound, LogOut, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Activity, Briefcase, Building2, ClipboardCheck, KeyRound, LogOut, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -63,6 +63,12 @@ export function WorkspaceHomePage() {
                 </Link>
               </Button>
               <Button asChild variant="outline" size="md">
+                <Link to="/admin/services">
+                  <ClipboardCheck className="h-4 w-4 text-teal" aria-hidden="true" />
+                  Services &amp; Checklists
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
                 <Link to="/admin/staff">
                   <Briefcase className="h-4 w-4 text-teal" aria-hidden="true" />
                   Staff Directory
@@ -83,12 +89,20 @@ export function WorkspaceHomePage() {
             </>
           )}
           {user?.role === 'STAFF' && (
-            <Button asChild variant="outline" size="md">
-              <Link to="/staff/clients">
-                <Building2 className="h-4 w-4 text-primary" aria-hidden="true" />
-                My Assigned Clients
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="outline" size="md">
+                <Link to="/staff/clients">
+                  <Building2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                  My Assigned Clients
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
+                <Link to="/staff/services">
+                  <ClipboardCheck className="h-4 w-4 text-teal" aria-hidden="true" />
+                  Services &amp; Checklists
+                </Link>
+              </Button>
+            </>
           )}
           <Button variant="secondary" size="md" onClick={handleLogoutAll} loading={revokingAll}>
             <LogOut className="h-4 w-4" aria-hidden="true" />

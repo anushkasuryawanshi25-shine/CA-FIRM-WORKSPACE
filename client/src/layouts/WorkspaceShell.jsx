@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Activity, Briefcase, Building2, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
+import { Activity, Briefcase, Building2, ClipboardCheck, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -11,6 +11,7 @@ const ROLE_NAV_ITEMS = {
   ADMIN: [
     { to: '/admin', label: 'Admin Workspace', icon: LayoutDashboard, end: true },
     { to: '/admin/clients', label: 'Clients', icon: Building2, end: false },
+    { to: '/admin/services', label: 'Services & Checklists', icon: ClipboardCheck, end: false },
     { to: '/admin/staff', label: 'Staff Directory', icon: Briefcase, end: true },
     { to: '/admin/users', label: 'User Management', icon: Users, end: true },
     { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
@@ -19,6 +20,7 @@ const ROLE_NAV_ITEMS = {
   STAFF: [
     { to: '/staff', label: 'Staff Workspace', icon: LayoutDashboard, end: true },
     { to: '/staff/clients', label: 'My Clients', icon: Building2, end: false },
+    { to: '/staff/services', label: 'Services & Checklists', icon: ClipboardCheck, end: false },
     { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
   ],
 };

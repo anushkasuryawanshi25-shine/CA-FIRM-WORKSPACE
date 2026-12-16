@@ -1,8 +1,8 @@
 # Development Status (`DEVELOPMENT_STATUS.md`)
 
 **Project**: Digital Document and Filing Tracking System for CA Firms
-**Last Updated**: 2026-12-16
-**Current Phase**: **Phases 0–3A Complete & Manually Verified** | **Next Phase**: **Phase 3B** (Services, Checklists, Filings & Tasks — **Awaiting Explicit Approval**)
+**Last Updated**: 2026-12-17
+**Current Phase**: **Phase 3B (In Progress — Batch 1 Complete & Verified)** | **Next Slice**: **Phase 3B Batch 2** (Client-Service Enrollment — Awaiting Approval)
 
 ---
 
@@ -15,7 +15,7 @@
 | **2A** | Authentication & Security | **Done (Manually Verified)** | Incremental `auth_refresh_tokens` migration, `initAdmin.js` + `recoverAdminPassword.js` CLIs, `bcryptjs` 72-byte safe password policy, short-lived JWT access + rotating `HttpOnly` refresh cookies with reuse detection, double-submit CSRF, IP + IP/email rate limiting + cooldown verified, audit logging, login UI, protected/role-guarded routes, change-password flow, Postman folder `02` |
 | **2B** | User Provisioning, Activation & Recovery | **Done (Manually Verified)** | Schema/migration (`add_account_token_revocation`), Admin user provisioning (`STAFF`/`CLIENT`), `/activate`, `/forgot-password`, `/reset-password` + token reuse rejection, user enumeration prevention, staff suspension/reactivation, session revocation after reset, dev-only outbox (SMTP unconfigured), automated tests, Postman folder `03` |
 | **3A** | Client Management, Staff Assignment & Access Control | **Done (Manually Verified)** | `Client.contactPerson`/`onboardingDate` + index migration (`20261216004000_add_client_contact_onboarding_fields`), Client CRUD, Onboarding Date (`DD MMM YYYY`) column & sort directions, search/filter/pagination, `ClientUser` portal linking/unlinking, `StaffProfile` directory, `ClientAssignment` workflows & atomic reassignment, `assertClientAccess` RBAC & safe DTOs, Admin/Staff/Client UI pages, automated tests, Postman folder `04` (committed in `c380124`) |
-| **3B** | Services, Checklists, Filings & Tasks | **Pending (Next Phase — Awaiting Approval)** | Service catalog, checklist templates, client-service enrollment, filing state machine + history, task management & workspace UI |
+| **3B** | Services, Checklists, Filings & Tasks | **In Progress (Batch 1 Done & Verified)** | Batch 1 (`Services & Checklist Templates`) complete: backend/frontend, search/badge fixes, `FOR UPDATE` concurrency & `P2034` handling, Postman folder `05` & manual UI verified, `62/62` mocked + `5/5` live MySQL concurrency tests (`28` races, `3` rollbacks); Batches 2–5 pending |
 | **4** | Document Lifecycle | **Pending** | Multer private storage, SHA-256 duplicate detection, request checklists, uploads, reviews, versioning |
 | **5** | Automation, Calendar & Communication | **Pending** | `node-cron` recurring filings, FullCalendar, contextual comments/notes, persistent notifications, evidence gate |
 | **6** | Intelligence, Dashboards & Reporting | **Pending** | Readiness score, delay risk, bottleneck analytics, assignment suggestions, Recharts dashboards, CSV/JSON exports |
@@ -24,7 +24,7 @@
 
 > **Roadmap & Commit Notes**:
 > - No **Phase 2C** exists in the approved roadmap (`PROJECT_SPEC.md` Phases 2–3 map to implementation subphases `2A`, `2B`, `3A`, and `3B`).
-> - Postman collection folders (`01`..`04`) use sequential API workflow numbers, not roadmap phase numbers (folder `04. Client Management & Staff Assignment` tests **Phase 3A**, not Phase 4).
+> - Postman collection folders (`01`..`05`) use sequential API workflow numbers, not roadmap phase numbers (folder `04` tests **Phase 3A**; folder `05` tests **Phase 3B Batch 1**).
 > - Git commit `c380124` (`"Complete Phase 4: Client management, staff assignment and access control"`) actually committed **Phase 3A** work; commit history is intentionally preserved unaltered.
 
 ---
@@ -79,17 +79,17 @@
   - Staff suspension and reactivation; Client CRUD, search, filtering, pagination; Staff assignment/removal; Client portal linking/unlinking; assignment-based access restrictions.
 - **Remaining Unverified Checks (Do Not Claim Full Coverage Yet)**:
   - Live concurrent refresh-token reuse race execution against running server + MySQL (`verify-concurrent-refresh.mjs` prepared outside repo for standalone run).
-  - Isolated automated real-MySQL integration tests (`TEST_DATABASE_URL` not yet configured in `server/.env`).
+  - Live MySQL automated test suites for Phases 2A–3A (`auth`, `provisioning-and-recovery`, `clients-and-staff` remain mocked against in-memory Prisma, whereas `ca_firm_workspace_test` + `TEST_DATABASE_URL` is now provisioned and verified for Phase 3B Batch 1 concurrency).
   - Full headless browser E2E suite (Playwright/Cypress) and Phase 8 comprehensive security audit & production readiness verification.
 
 ### 4.2 Technical Debt & Production-Readiness Backlog
 - **Production SMTP Email Delivery**: `EMAIL_PROVIDER=none` uses the in-memory, dev-only `/api/v1/dev/outbox` (lost on restart, disabled in production). `nodemailer` must be installed and configured (`EMAIL_PROVIDER=smtp`) before production use.
-- **Real MySQL Automated Integration DB (`TEST_DATABASE_URL`)**: `TEST_DATABASE_URL` is currently unconfigured in `server/.env`. Backend Vitest integration suites (`auth.test.js`, `provisioning-and-recovery.test.js`, `clients-and-staff.test.js`) execute against stateful in-memory Prisma mocks to keep `ca_firm_workspace` intact.
-- **Historical Prisma Migration Checksum Warning**: In `_prisma_migrations`, `20261215131155_add_account_token_revocation` contains a historical rolled-back row (`59b60914...`) prior to its active matching applied row (`4d7f49b2...`). `prisma migrate dev` flags that historical row and suggests resetting the DB. **Mandatory procedure**: never run `prisma migrate reset` or `--force-reset`; generate future migrations via `npx prisma migrate diff --from-schema-datasource ... --to-schema-datamodel ... --script`, inspect SQL, and apply with `npx prisma migrate deploy`.
+- **Mocked Phase 2A–3A Integration Coverage vs. Isolated MySQL DB (`TEST_DATABASE_URL`)**: `TEST_DATABASE_URL` is now configured in `server/.env` targeting `ca_firm_workspace_test` with a dedicated least-privilege MySQL test user; Phase 3B Batch 1 uses this live database via `npm --prefix server run test:mysql`, while legacy Phase 2A–3A integration suites (`auth.test.js`, `provisioning-and-recovery.test.js`, `clients-and-staff.test.js`) still run against stateful in-memory Prisma mocks under `npm --prefix server test`.
+- **Historical Prisma Migration Checksum Warning**: In `_prisma_migrations` on `ca_firm_workspace`, `20261215131155_add_account_token_revocation` contains a historical rolled-back row (`59b60914...`) prior to its active matching applied row (`4d7f49b2...`). `prisma migrate dev` flags that historical row and suggests resetting the DB. **Mandatory procedure**: never run `prisma migrate reset` or `--force-reset`; generate future migrations via `npx prisma migrate diff --from-schema-datasource ... --to-schema-datamodel ... --script`, inspect SQL, and apply with `npx prisma migrate deploy`.
 - **In-Memory Rate Limiter**: `express-rate-limit` stores counters in single-process memory; production multi-instance deployment requires a shared store (e.g., Redis).
 - **Carry-Forward Dependency Advisories**: `zod@3.25.76` (`GHSA-mrhx-c7xc-m3w5`) and `react-router-dom@6.30.6` (`GHSA-x8j4-g9rr-8j87`, `GHSA-wrjc-x8rr-h8h6`, `GHSA-7m2v-44vx-v55w`, `GHSA-337j-9hxr-rhxg`) remain on current major versions with app-layer mitigations (`100kb` JSON limit, bounded Zod schemas, exact redirect allowlist) until approved major upgrades.
-- **Full Browser E2E Testing**: Current frontend Vitest checks (`17/17`) are SSR `renderToStaticMarkup` unit/component tests, not headless browser E2E tests (e.g., Playwright/Cypress) exercising full DOM interactions and network calls.
-- **Remaining Documentation & Schema Parity Notes**: Several `server/src/modules/*` folders and `server/prisma/seed.js` represent planned Phase 3B–8 targets rather than active runtime implementations; `schema.prisma` defines 25 models upfront (9 active in Phases 1–3A, 16 schema-ready for Phases 3B–6).
+- **Full Browser E2E Testing**: Current frontend Vitest checks (`23/23` passing) are SSR `renderToStaticMarkup`, state-reducer, and `QueryClient` `AbortSignal` regression tests, not headless browser E2E tests (e.g., Playwright/Cypress) exercising full DOM interactions and network calls.
+- **Remaining Documentation & Schema Parity Notes**: Several `server/src/modules/*` folders and `server/prisma/seed.js` represent planned Phase 3B Batches 2–5 and Phase 4–8 targets rather than active runtime implementations; `schema.prisma` defines 25 models upfront (12 active through Phase 3B Batch 1, 13 schema-ready for Phases 3B Batches 2–4 & Phases 4–6).
 - **Final Security & Production Readiness Verification**: Full Phase 8 security audit, production build check, and deployment hardening remain pending.
 
 ---
@@ -134,10 +134,29 @@
 
 ---
 
-## 8. Next Development Phase: Phase 3B — Services, Checklists, Filings & Tasks (Awaiting Approval)
-Implementation of **Phase 3B** will begin only after explicit owner approval, organized into five internal implementation batches (execution slices within Phase 3B, not separate roadmap phases):
-1. **Batch 1 — Services & Checklist Templates**: `Service` catalog CRUD + `ChecklistTemplate` / `ChecklistItem` management and role-scoped read endpoints.
-2. **Batch 2 — Client-Service Enrollment**: `ClientService` subscription CRUD and `RecurrenceRule` configuration tied to `Client` and `Service`.
+## 8. Phase 3B Implementation Progress (`Services, Checklists, Filings & Tasks`)
+1. **Batch 1 — Services & Checklist Templates *(Complete & Verified 2026-12-17)***:
+   - **Database**: Reused existing `Service`, `ChecklistTemplate`, and `ChecklistItem` Prisma models with zero schema changes or migrations. All `POST`/`PATCH`/`PUT`/`DELETE` mutations persist audit records inside the same `prisma.$transaction`.
+   - **Backend (`services` & `checklists`)**:
+     - `server/src/modules/services/services.{validation,service,controller,routes}.js`: Normalized uppercase `code`, unique handling (`P2002` -> `409 DUPLICATE_SERVICE_CODE`), category/frequency/`requiresReceiptFile`/search/status filters, non-destructive activation/deactivation preserving linked templates, `STAFF` active-only restriction (`403` on `?isActive=false`/`ALL` or inactive service details), `CLIENT` `403`, and audit logging (`SERVICE_CREATED`, `SERVICE_UPDATED`, `SERVICE_STATUS_CHANGED`).
+     - `server/src/modules/checklists/checklists.{validation,service,controller,routes}.js`: Generic & service-linked templates, mandatory/optional items, whitelisted `acceptedFormats` (`pdf,jpg,jpeg,png,xlsx,xls,csv,docx,doc,txt`), single active default enforcement per service, default clearing on deactivation without auto-promoting replacements, cross-template item IDOR protection, atomic `PUT /api/v1/checklists/:id/items/reorder` with complete unique template item verification, safe item removal preserving `RequestItem` history (`ON DELETE SET NULL`), CSRF on `POST`/`PATCH`/`PUT`/`DELETE`, and transactional audit logs.
+     - **Concurrency & Conflict Protection**: Enforced strict Level-1 (`services ... FOR UPDATE`) → Level-2 (`checklist_templates ... FOR UPDATE`) lock ordering inside `Serializable` transactions across `createChecklistTemplate`, `updateChecklistTemplate`, `addChecklistItem`, `updateChecklistItem`, `removeChecklistItem`, and `reorderChecklistItems` (`normalizeTemplateItemOrders` keeps contiguous `0..n-1` positions). Prisma `P2034` write/deadlock conflicts map to HTTP `409` (`CONCURRENT_DEFAULT_CONFLICT`, `CONCURRENT_ITEM_UPDATE_CONFLICT`, and global fallback `TRANSACTION_CONFLICT` in `errorHandler.js`).
+   - **Frontend & Bug Fixes**:
+     - `client/src/api/{services,checklists}.api.js`, `client/src/features/services/{serviceConstants.js,useCatalogFilters.js,ServiceFormDialog.jsx,ChecklistTemplateFormDialog.jsx,ChecklistItemDialog.jsx,ServicesAndChecklistsPage.jsx,ChecklistDetailsPage.jsx}`, wired into `WorkspaceShell.jsx`, `WorkspaceHomePage.jsx`, `redirects.js`, and `App.jsx` (`/admin/services`, `/admin/checklists/:id`, `/staff/services`, `/staff/checklists/:id`). Staff UI is strictly read-only (`CLIENT` blocked).
+     - **Frontend Bug Fixes Resolved**: Extracted `useCatalogFilters` (`350 ms` debounced search, auto-clear on backspace, synchronized `appliedSearch` on filter/sort changes, `Clear` & `Clear Filters` actions, page-1 resets, and `AbortSignal` stale-response cancellation) and updated `<StatusBadge>` calls from unsupported `status`/`label` props to `variant`/`children` (`Required`/`Not Required` for Acknowledgement, Category labels, and Active/Inactive/Default/Mandatory status pills).
+   - **Test Harness & Reusable MySQL Integration Setup**:
+     - Added `server/vitest.config.js` (excludes `tests/mysql/**` from mocked `npm test`), `server/vitest.mysql.config.js`, `server/tests/mysql/runMysqlTests.js` (`npm --prefix server run test:mysql` process-scoped `TEST_DATABASE_URL` launcher), `server/tests/mysql/mysqlHarness.js` (`SELECT DATABASE()` / `CURRENT_USER()` guard, real HTTP loopback test server, cookie-jar `fetch` client, temp fixture cleanup), and `server/tests/mysql/services-checklists.mysql.test.js`.
+     - Added mocked unit/integration & SSR suites (`server/tests/unit/services-checklists-validation.test.js`, `server/tests/integration/services-and-checklists.test.js`, `client/tests/phase3b-batch1-pages.test.jsx`) and Postman folder `05. Services & Checklist Templates`.
+   - **Batch 1 Verification Results (2026-12-17)**:
+     - **Backend Mocked/Unit Tests (`npm --prefix server test`)**: **12/12 files, 62/62 tests passed** (`0` failures, `0` skipped; integration suites use stateful in-memory Prisma mocks).
+     - **Frontend Automated Tests (`npm --prefix client test`)**: **4/4 files, 23/23 tests passed** (`0` failures, `0` skipped; SSR `renderToStaticMarkup`, `useCatalogFilters` state sync, and `AbortSignal` stale-response tests).
+     - **Isolated Live MySQL Concurrency Tests (`npm --prefix server run test:mysql`)**: **1/1 file, 5/5 tests passed** against `ca_firm_workspace_test` (with `4/4` migrations applied, `26` base tables, zero leftover fixtures after cleanup):
+       - **28 concurrent races verified** with zero HTTP `500`s: `5/5` duplicate service creations (`[201, 409]` on `services_code_key`), `5/5` 2-way + `1/1` 3-way default checklist updates (`activeDefaults = 1`), and `17/17` item mutation races (`Reorder vs. Reorder`, `Add vs. Add`, `Reorder vs. Add`, `Reorder vs. Remove`, `Update vs. Remove` keeping contiguous `0..n-1` positions).
+       - **3/3 transaction rollback checks passed** (`auditCountDelta = 0`, zero partial writes): two intentionally injected mid-transaction failures triggered right before commit at `recordAuditEvent` (`P2034` on `updateChecklistTemplate` and generic error on `addChecklistItem`) plus one direct unmocked `prisma.$transaction` abort across real MySQL writes.
+     - **Postman & Manual Frontend Verification**: Reported completed and passing across Postman folder `05` API scenarios and manual Admin/Staff browser workflows (search/backspace/category switching, badge rendering, default checklist toggles, item ordering, and role restrictions).
+     - **Frontend Production Build (`npm --prefix client run build`)**: **Passed** (`vite v6.4.6`, `1806` modules built into `client/dist`).
+   - **Known Batch 1 Limitations**: MySQL 8.0 does not support filtered partial unique indexes natively without generated-column SQL DDL, so single-default enforcement relies on `Serializable` + `services ... FOR UPDATE` serialization; `acceptedFormats` remains configuration metadata until Phase 4 file upload validation is implemented.
+2. **Batch 2 — Client-Service Enrollment *(Next Planned Slice — Awaiting Approval)***: `ClientService` subscription CRUD and `RecurrenceRule` configuration tied to `Client` and `Service`.
 3. **Batch 3 — Filing Management & State Machine**: `Filing` CRUD, backend-enforced status transition matrix, immutable `FilingStatusHistory`, and role-scoped filing workspace UI.
 4. **Batch 4 — Task Management**: `Task` CRUD linked to filings/clients, priority/due-date/assignee filters, and Staff/Admin task interfaces.
 5. **Batch 5 — Integration & Verification**: Audit logging, comprehensive backend/frontend automated tests, Postman folder extension, documentation updates, and build/DB verification.

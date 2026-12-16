@@ -117,7 +117,7 @@ Every transition executes inside `prisma.$transaction`:
    - Determine current/upcoming `filingPeriodKey` (e.g., `2026-12` for Monthly, `2026-Q3` for Quarterly, `FY2025-26` for Annual).
    - Check/insert inside `prisma.$transaction` using unique constraint `(clientServiceId, filingPeriodKey)`.
    - If a filing for that `(clientServiceId, filingPeriodKey)` already exists, skip safely (idempotent — zero duplicates).
-   - If created, auto-create initial `DocumentRequest` from `Service.defaultChecklistTemplateId` (if configured), assign default `Staff` from `ClientAssignment` (Primary), set `internalDueDate` and `statutoryDueDate`, log `FilingStatusHistory`, and emit notifications.
+   - If created, auto-create initial `DocumentRequest` from the service's active default `ChecklistTemplate` (`ChecklistTemplate.serviceId = serviceId AND isDefaultForService = true AND isActive = true`, if configured), assign default `Staff` from `ClientAssignment` (Primary), set `internalDueDate` and `statutoryDueDate`, log `FilingStatusHistory`, and emit notifications.
 
 ---
 

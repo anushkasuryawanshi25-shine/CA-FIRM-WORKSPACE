@@ -21,6 +21,8 @@ import { StaffManagementPage } from '@/features/staff/StaffManagementPage';
 import { StaffClientsPage } from '@/features/clients/StaffClientsPage';
 import { ClientPortalHomePage } from '@/features/clients/ClientPortalHomePage';
 import { ClientPortalProfilePage } from '@/features/clients/ClientPortalProfilePage';
+import { ServicesAndChecklistsPage } from '@/features/services/ServicesAndChecklistsPage';
+import { ChecklistDetailsPage } from '@/features/services/ChecklistDetailsPage';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
 
 const queryClient = new QueryClient({
@@ -65,6 +67,8 @@ export default function App() {
                     <Route path="/admin" element={<WorkspaceHomePage />} />
                     <Route path="/admin/clients" element={<ClientsManagementPage />} />
                     <Route path="/admin/clients/:id" element={<ClientDetailsPage />} />
+                    <Route path="/admin/services" element={<ServicesAndChecklistsPage />} />
+                    <Route path="/admin/checklists/:id" element={<ChecklistDetailsPage />} />
                     <Route path="/admin/staff" element={<StaffManagementPage />} />
                     <Route path="/admin/users" element={<UsersManagementPage />} />
                     <Route path="/system/diagnostics" element={<SystemStatusPage />} />
@@ -76,6 +80,8 @@ export default function App() {
                     <Route path="/staff" element={<WorkspaceHomePage />} />
                     <Route path="/staff/clients" element={<StaffClientsPage />} />
                     <Route path="/staff/clients/:id" element={<ClientDetailsPage />} />
+                    <Route path="/staff/services" element={<ServicesAndChecklistsPage />} />
+                    <Route path="/staff/checklists/:id" element={<ChecklistDetailsPage />} />
                   </Route>
                 </Route>
 

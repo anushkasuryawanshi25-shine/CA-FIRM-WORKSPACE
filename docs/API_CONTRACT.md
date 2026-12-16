@@ -86,16 +86,24 @@
 - `PATCH /api/v1/clients/:id/assignments/:assignmentId` — `[ADMIN]` + CSRF Update role, deactivate/reactivate, or atomically reassign to another active staff member (`CLIENT_ASSIGNMENT_REASSIGNED` / `CLIENT_ASSIGNMENT_UPDATED`).
 - `DELETE /api/v1/clients/:id/assignments/:assignmentId` — `[ADMIN]` + CSRF Deactivate assignment (`unassignedAt = NOW()`), immediately revoking staff access (`CLIENT_ASSIGNMENT_REMOVED`).
 
-### 2.5 Services & Checklist Templates (`/api/v1/services`, `/api/v1/checklists`) *(Planned — Phase 3B)*
-- `GET /api/v1/services` — `[ADMIN | STAFF]` List firm service catalog.
-- `POST /api/v1/services` — `[ADMIN]` Create service.
-- `PATCH /api/v1/services/:id` — `[ADMIN]` Update service.
-- `GET /api/v1/checklists` — `[ADMIN | STAFF]` List checklist templates and items.
-- `POST /api/v1/checklists` — `[ADMIN]` Create checklist template with ordered items.
-- `PATCH /api/v1/checklists/:id` — `[ADMIN]` Update checklist template & items.
-- `GET /api/v1/clients/:clientId/services` — `[ADMIN | Assigned STAFF | Linked CLIENT]` List enrolled services & recurrence rules.
-- `POST /api/v1/clients/:clientId/services` — `[ADMIN]` Enroll client in a service (with optional `RecurrenceRule`).
-- `PATCH /api/v1/client-services/:id` — `[ADMIN]` Update enrollment or recurrence rule.
+### 2.5 Services & Checklist Templates (`/api/v1/services`, `/api/v1/checklists`)
+- **Batch 1 — Services & Checklist Templates *(Implemented — Phase 3B Batch 1, pending manual Postman/browser acceptance)***:
+  - `GET /api/v1/services` — `[ADMIN | STAFF (active only)]` Search, filter (`category`, `defaultFrequency`, `isActive`), sort (`code`, `name`, `category`, `createdAt`, `updatedAt`), and paginate catalog services with genuine active/inactive counts. Explicit `?isActive=false` or `?isActive=ALL` by `STAFF` returns `403`.
+  - `POST /api/v1/services` — `[ADMIN]` + CSRF Create service with trimmed uppercase unique `code` (`SERVICE_CREATED` audit event).
+  - `GET /api/v1/services/:id` — `[ADMIN | STAFF (active only)]` Fetch service details and linked checklist templates (`STAFF` sees active templates only; inactive services denied `403`).
+  - `PATCH /api/v1/services/:id` — `[ADMIN]` + CSRF Update permitted service details or activate/deactivate safely while preserving historical links (`SERVICE_UPDATED` / `SERVICE_STATUS_CHANGED`).
+  - `GET /api/v1/checklists` — `[ADMIN | STAFF (active templates not linked to inactive services)]` Search, filter (`serviceId`, `GENERIC`, `isDefaultForService`, `isActive`), sort, and paginate templates.
+  - `POST /api/v1/checklists` — `[ADMIN]` + CSRF Create generic or service-linked checklist template (optional initial items); atomic default-template enforcement using `Serializable` + row locking (`CHECKLIST_TEMPLATE_CREATED`).
+  - `GET /api/v1/checklists/:id` — `[ADMIN | STAFF (eligible active only)]` Fetch template metadata and ordered checklist items (`sortOrder asc`, `createdAt asc`, `id asc`).
+  - `PATCH /api/v1/checklists/:id` — `[ADMIN]` + CSRF Update template metadata, linkage, active status (deactivating clears `isDefaultForService`), or default flag (`CHECKLIST_TEMPLATE_UPDATED` / `CHECKLIST_TEMPLATE_STATUS_CHANGED`).
+  - `POST /api/v1/checklists/:id/items` — `[ADMIN]` + CSRF Add checklist item with whitelisted extension metadata (`pdf,jpg,jpeg,png,xlsx,xls,csv,docx,doc,txt`; `CHECKLIST_ITEM_CREATED`).
+  - `PATCH /api/v1/checklists/:id/items/:itemId` — `[ADMIN]` + CSRF Edit checklist item enforcing cross-template ownership (`CHECKLIST_ITEM_UPDATED`).
+  - `DELETE /api/v1/checklists/:id/items/:itemId` — `[ADMIN]` + CSRF Remove item from template (`ON DELETE SET NULL` preserves historical `RequestItem` snapshots; `CHECKLIST_ITEM_REMOVED`).
+  - `PUT /api/v1/checklists/:id/items/reorder` — `[ADMIN]` + CSRF Atomically reorder all unique template item IDs (`CHECKLIST_ITEMS_REORDERED`).
+- **Batch 2 — Client-Service Enrollment *(Planned — Phase 3B Batch 2)***:
+  - `GET /api/v1/clients/:clientId/services` — `[ADMIN | Assigned STAFF | Linked CLIENT]` List enrolled services & recurrence rules.
+  - `POST /api/v1/clients/:clientId/services` — `[ADMIN]` Enroll client in a service (with optional `RecurrenceRule`).
+  - `PATCH /api/v1/client-services/:id` — `[ADMIN]` Update enrollment or recurrence rule.
 
 ### 2.6 Filings & Acknowledgements (`/api/v1/filings`) *(Planned — Phase 3B / Evidence in Phase 5)*
 - `GET /api/v1/filings` — `[Role-scoped]` Filter by status, client, service, assignee, delayRisk, period, date range.

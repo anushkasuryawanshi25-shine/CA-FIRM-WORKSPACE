@@ -61,6 +61,16 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
+  if (err?.code === 'P2034') {
+    return res.status(409).json({
+      success: false,
+      error: {
+        code: 'TRANSACTION_CONFLICT',
+        message: 'A concurrent update conflict occurred. Please retry your request.',
+      },
+    });
+  }
+
   if (!env.isTest) {
     console.error('[Unhandled Error]', err?.message || err);
   }
