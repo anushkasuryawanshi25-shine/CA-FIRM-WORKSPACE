@@ -129,7 +129,7 @@ export function TaskDetailsPage() {
         </Button>
         <ErrorState
           title="Unable to load task details"
-          message={taskQuery.error?.response?.data?.error?.message || taskQuery.error?.message}
+          message={taskQuery.error?.message}
           onRetry={() => taskQuery.refetch()}
         />
       </div>
@@ -382,10 +382,16 @@ export function TaskDetailsPage() {
         onOpenChange={setEditOpen}
         task={task}
         role={role}
-        onSubmitMetadata={(payload) => editMutation.mutateAsync(payload)}
-        onRefreshTask={() => {
+        onSubmitMetadata={async (payload) => {
+          try {
+            await editMutation.mutateAsync(payload);
+          } catch {
+            // Surface serverError in EditTaskDialog cleanly
+          }
+        }}
+        onRefreshTask={async () => {
           editMutation.reset();
-          taskQuery.refetch();
+          await taskQuery.refetch();
         }}
         submitting={editMutation.isPending}
         serverError={editMutation.error}
@@ -396,10 +402,16 @@ export function TaskDetailsPage() {
         onOpenChange={(open) => !open && setActiveAction(null)}
         task={task}
         action={activeAction}
-        onSubmitTransition={(payload) => transitionMutation.mutateAsync(payload)}
-        onRefreshTask={() => {
+        onSubmitTransition={async (payload) => {
+          try {
+            await transitionMutation.mutateAsync(payload);
+          } catch {
+            // Surface serverError in TaskTransitionDialog cleanly
+          }
+        }}
+        onRefreshTask={async () => {
           transitionMutation.reset();
-          taskQuery.refetch();
+          await taskQuery.refetch();
         }}
         submitting={transitionMutation.isPending}
         serverError={transitionMutation.error}

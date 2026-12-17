@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { generateRandomToken, sha256Hex, signAccessToken } from '../../utils/tokens.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
@@ -705,119 +706,142 @@ export async function activateAccount({ rawToken, password, ipAddress, userAgent
   const tokenHash = sha256Hex(rawToken.trim());
   const now = new Date();
 
-  const txResult = await prisma.$transaction(async (tx) => {
-    const tokenRecord = await tx.accountToken.findUnique({
-      where: { tokenHash },
-      include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            fullName: true,
-            role: true,
-            status: true,
+  let txResult;
+  try {
+    txResult = await prisma.$transaction(
+      async (tx) => {
+        const tokenRecord = await tx.accountToken.findUnique({
+          where: { tokenHash },
+          include: {
+            user: {
+              select: {
+                id: true,
+                email: true,
+                fullName: true,
+                role: true,
+                status: true,
+              },
+            },
           },
-        },
+        });
+
+        if (!tokenRecord || tokenRecord.type !== 'ACTIVATION') {
+          return { ok: false, statusCode: 400, code: 'INVALID_TOKEN', message: 'Invalid activation token' };
+        }
+
+        if (tokenRecord.usedAt !== null) {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'TOKEN_ALREADY_USED',
+            message: 'This activation link has already been used',
+          };
+        }
+
+        if (tokenRecord.revokedAt !== null) {
+          return {
+            ok: false,
+            statusCode: 400,
+            code: 'TOKEN_REVOKED',
+            message: 'This activation link has been superseded by a newer invitation',
+          };
+        }
+
+        if (tokenRecord.expiresAt <= now) {
+          return {
+            ok: false,
+            statusCode: 400,
+            code: 'TOKEN_EXPIRED',
+            message: 'This activation link has expired. Ask your administrator to resend an invitation.',
+          };
+        }
+
+        let lockedUser = tokenRecord.user;
+        if (typeof tx.$queryRaw === 'function') {
+          const rows = await tx.$queryRaw`SELECT id, email, fullName, role, status FROM users WHERE id = ${tokenRecord.userId} FOR UPDATE`;
+          if (Array.isArray(rows) && rows[0]) {
+            lockedUser = rows[0];
+          }
+        }
+
+        if (!lockedUser || lockedUser.status !== 'PENDING_ACTIVATION') {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'ACCOUNT_INELIGIBLE',
+            message: 'Account is not eligible for activation',
+          };
+        }
+
+        // Atomic single-use claim to prevent concurrent double activation
+        const claim = await tx.accountToken.updateMany({
+          where: {
+            id: tokenRecord.id,
+            usedAt: null,
+            revokedAt: null,
+          },
+          data: { usedAt: now },
+        });
+
+        if (claim.count === 0) {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'TOKEN_ALREADY_USED',
+            message: 'This activation link has already been used',
+          };
+        }
+
+        await tx.accountToken.updateMany({
+          where: {
+            userId: tokenRecord.userId,
+            type: 'ACTIVATION',
+            usedAt: null,
+            revokedAt: null,
+          },
+          data: { revokedAt: now },
+        });
+
+        await tx.user.update({
+          where: { id: tokenRecord.userId },
+          data: {
+            passwordHash: newHash,
+            status: 'ACTIVE',
+          },
+        });
+
+        await recordAuditEvent({
+          actorUserId: tokenRecord.userId,
+          actorRole: lockedUser.role,
+          action: 'ACCOUNT_ACTIVATED',
+          entityType: 'User',
+          entityId: tokenRecord.userId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            email: lockedUser.email,
+          },
+          tx,
+        });
+
+        return {
+          ok: true,
+          email: lockedUser.email,
+          role: lockedUser.role,
+        };
       },
-    });
-
-    if (!tokenRecord || tokenRecord.type !== 'ACTIVATION') {
-      return { ok: false, statusCode: 400, code: 'INVALID_TOKEN', message: 'Invalid activation token' };
+      { isolationLevel: 'Serializable' }
+    );
+  } catch (error) {
+    if (isTransientMysqlLockError(error)) {
+      throw new AppError(
+        409,
+        'CONCURRENT_ACTIVATION_CONFLICT',
+        'Concurrent account update detected while activating. Please retry.'
+      );
     }
-
-    if (tokenRecord.usedAt !== null) {
-      return {
-        ok: false,
-        statusCode: 409,
-        code: 'TOKEN_ALREADY_USED',
-        message: 'This activation link has already been used',
-      };
-    }
-
-    if (tokenRecord.revokedAt !== null) {
-      return {
-        ok: false,
-        statusCode: 400,
-        code: 'TOKEN_REVOKED',
-        message: 'This activation link has been superseded by a newer invitation',
-      };
-    }
-
-    if (tokenRecord.expiresAt <= now) {
-      return {
-        ok: false,
-        statusCode: 400,
-        code: 'TOKEN_EXPIRED',
-        message: 'This activation link has expired. Ask your administrator to resend an invitation.',
-      };
-    }
-
-    if (tokenRecord.user.status !== 'PENDING_ACTIVATION') {
-      return {
-        ok: false,
-        statusCode: 409,
-        code: 'ACCOUNT_INELIGIBLE',
-        message: 'Account is not eligible for activation',
-      };
-    }
-
-    // Atomic single-use claim to prevent concurrent double activation
-    const claim = await tx.accountToken.updateMany({
-      where: {
-        id: tokenRecord.id,
-        usedAt: null,
-        revokedAt: null,
-      },
-      data: { usedAt: now },
-    });
-
-    if (claim.count === 0) {
-      return {
-        ok: false,
-        statusCode: 409,
-        code: 'TOKEN_ALREADY_USED',
-        message: 'This activation link has already been used',
-      };
-    }
-
-    await tx.accountToken.updateMany({
-      where: {
-        userId: tokenRecord.userId,
-        type: 'ACTIVATION',
-        usedAt: null,
-        revokedAt: null,
-      },
-      data: { revokedAt: now },
-    });
-
-    await tx.user.update({
-      where: { id: tokenRecord.userId },
-      data: {
-        passwordHash: newHash,
-        status: 'ACTIVE',
-      },
-    });
-
-    await recordAuditEvent({
-      actorUserId: tokenRecord.userId,
-      actorRole: tokenRecord.user.role,
-      action: 'ACCOUNT_ACTIVATED',
-      entityType: 'User',
-      entityId: tokenRecord.userId,
-      ipAddress,
-      userAgent,
-      metadata: {
-        email: tokenRecord.user.email,
-      },
-      tx,
-    });
-
-    return {
-      ok: true,
-      email: tokenRecord.user.email,
-      role: tokenRecord.user.role,
-    };
-  });
+    throw error;
+  }
 
   if (!txResult.ok) {
     throw new AppError(txResult.statusCode, txResult.code, txResult.message);

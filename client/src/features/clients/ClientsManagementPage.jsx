@@ -9,6 +9,7 @@ import {
   updateClientRequest,
   updateClientStatusRequest,
 } from '@/api/clients.api';
+import { invalidateClientQueries } from '@/api/invalidation';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -102,7 +103,9 @@ export function ClientsManagementPage() {
         toast.success(`Created client ${payload.legalName}`);
       }
       setFormOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['clients'] });
+      await invalidateClientQueries(queryClient, {
+        clientId: editingClient?.id || null,
+      });
     } catch (error) {
       setFormError(error?.message || 'Unable to save client profile');
     } finally {
@@ -126,8 +129,9 @@ export function ClientsManagementPage() {
       });
       toast.success(`Client status changed to ${targetStatus}`);
       setStatusDialogClient(null);
-      await queryClient.invalidateQueries({ queryKey: ['clients'] });
-      await queryClient.invalidateQueries({ queryKey: ['client', statusDialogClient.id] });
+      await invalidateClientQueries(queryClient, {
+        clientId: statusDialogClient.id,
+      });
     } catch (error) {
       toast.error(error?.message || 'Unable to update client status');
     } finally {

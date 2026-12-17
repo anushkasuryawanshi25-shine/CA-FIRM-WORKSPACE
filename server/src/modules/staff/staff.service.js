@@ -182,6 +182,12 @@ export async function getStaffById({ staffProfileId, actor }) {
     throw new AppError(403, 'FORBIDDEN', 'You can only view your own staff profile');
   }
 
+  if (actor.role === 'STAFF' && Array.isArray(profile.clientAssignments)) {
+    profile.clientAssignments = profile.clientAssignments.filter(
+      (assignment) => assignment.client && assignment.client.status !== 'INACTIVE'
+    );
+  }
+
   return formatStaffItem(profile);
 }
 

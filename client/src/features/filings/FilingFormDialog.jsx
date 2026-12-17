@@ -87,10 +87,10 @@ export function FilingFormDialog({
     setFieldErrors({});
   }, [open, fixedClient?.id]);
 
-  // Active clients directory (or STAFF assigned clients via authorized endpoint)
+  // Eligible non-inactive clients (ONBOARDING and ACTIVE; STAFF sees assigned active-scope clients)
   const clientsQuery = useQuery({
     queryKey: ['filing-create-clients', role],
-    queryFn: ({ signal }) => fetchClientsRequest({ status: 'ACTIVE', limit: 100, sortBy: 'legalName', sortOrder: 'asc' }, { signal }),
+    queryFn: ({ signal }) => fetchClientsRequest({ limit: 100, sortBy: 'legalName', sortOrder: 'asc' }, { signal }),
     enabled: open && !fixedClient,
   });
 
@@ -119,7 +119,7 @@ export function FilingFormDialog({
 
   const clientOptions = useMemo(() => {
     if (fixedClient) return [fixedClient];
-    return clientsQuery.data?.clients || [];
+    return (clientsQuery.data?.clients || []).filter((c) => c.status !== 'INACTIVE');
   }, [fixedClient, clientsQuery.data]);
 
   const allActiveEnrollments = enrollmentsQuery.data?.enrollments || [];

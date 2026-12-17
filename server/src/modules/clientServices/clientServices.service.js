@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { assertClientAccess } from '../clients/clients.access.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 
@@ -200,7 +201,7 @@ function handleEnrollmentErrors(error) {
       'This client is already enrolled in the selected service'
     );
   }
-  if (error?.code === 'P2034') {
+  if (isTransientMysqlLockError(error)) {
     throw new AppError(
       409,
       'CONCURRENT_ENROLLMENT_CONFLICT',
@@ -460,6 +461,9 @@ export async function listGlobalEnrollments({
       },
     });
     if (!scopedService) {
+      if (actor.role !== 'ADMIN') {
+        throw new AppError(403, 'FORBIDDEN', 'Staff cannot view enrollments for unavailable or inactive services');
+      }
       throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service not found');
     }
     if (actor.role === 'STAFF' && !scopedService.isActive) {
@@ -544,6 +548,9 @@ export async function getClientServiceById({ enrollmentId, actor }) {
   });
 
   if (!enrollment) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You are not authorized to access this client-service enrollment');
+    }
     throw new AppError(404, 'ENROLLMENT_NOT_FOUND', 'Client-service enrollment was not found');
   }
 

@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 
 const ITEM_ORDER_BY = [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }];
@@ -9,7 +10,7 @@ function handleChecklistConcurrencyError(
   code = 'CONCURRENT_DEFAULT_CONFLICT',
   message = 'Concurrent default checklist update detected. Please retry your request.'
 ) {
-  if (error?.code === 'P2034') {
+  if (isTransientMysqlLockError(error)) {
     throw new AppError(409, code, message);
   }
   throw error;
@@ -164,8 +165,8 @@ export async function listChecklistTemplates({
       where: { id: serviceId },
       select: { id: true, isActive: true },
     });
-    if (svc && !svc.isActive) {
-      throw new AppError(403, 'FORBIDDEN', 'Staff cannot access checklists linked to inactive services');
+    if (!svc || !svc.isActive) {
+      throw new AppError(403, 'FORBIDDEN', 'Staff cannot access checklists for inactive or unavailable services');
     }
   }
 
@@ -174,8 +175,8 @@ export async function listChecklistTemplates({
       where: { id: eligibleForServiceId },
       select: { id: true, isActive: true },
     });
-    if (svc && !svc.isActive) {
-      throw new AppError(403, 'FORBIDDEN', 'Staff cannot access checklists linked to inactive services');
+    if (!svc || !svc.isActive) {
+      throw new AppError(403, 'FORBIDDEN', 'Staff cannot access checklists for inactive or unavailable services');
     }
   }
 
@@ -280,18 +281,19 @@ export async function getChecklistTemplateById({ templateId, actor }) {
     },
   });
 
-  if (!template) {
-    throw new AppError(404, 'CHECKLIST_NOT_FOUND', 'Checklist template not found');
-  }
-
   if (actor.role === 'STAFF') {
-    if (!template.isActive || (template.service && !template.service.isActive)) {
+    if (!template || !template.isActive || (template.serviceId && !template.service?.isActive)) {
       throw new AppError(
         403,
         'FORBIDDEN',
         'Staff cannot access inactive checklist templates or templates linked to inactive services'
       );
     }
+    return formatTemplate(template, true);
+  }
+
+  if (!template) {
+    throw new AppError(404, 'CHECKLIST_NOT_FOUND', 'Checklist template not found');
   }
 
   return formatTemplate(template, true);
@@ -450,7 +452,10 @@ export async function updateChecklistTemplate({ templateId, actor, payload, ipAd
         const serviceLinkChanged = payload.serviceId !== undefined && payload.serviceId !== existing.serviceId;
         const reactivating = payload.isActive === true && existing.isActive === false;
 
-        if (nextServiceId && (nextIsDefault || serviceLinkChanged || reactivating)) {
+        // Enforce active linked service only when changing linkage, reactivating, or explicitly setting default.
+        // Metadata updates (name/description/deactivation) on an already-linked template remain valid.
+        const explicitlySettingDefault = payload.isDefaultForService === true && existing.isDefaultForService !== true;
+        if (nextServiceId && (serviceLinkChanged || reactivating || explicitlySettingDefault)) {
           const targetService = lockedServices.get(nextServiceId);
           if (nextIsActive && !targetService?.isActive) {
             throw new AppError(409, 'SERVICE_INACTIVE', 'Cannot link or set default on an inactive service');

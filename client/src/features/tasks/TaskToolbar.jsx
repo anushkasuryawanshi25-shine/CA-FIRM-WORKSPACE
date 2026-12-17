@@ -193,13 +193,13 @@ export function TaskToolbar({
           </select>
         )}
 
-        {filters.hasActiveFilters && (
+        {filters.isFiltered && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => {
-              filters.clearAll();
+              filters.resetFilters();
               searchInputRef?.current?.focus();
             }}
             className="text-slate-600"

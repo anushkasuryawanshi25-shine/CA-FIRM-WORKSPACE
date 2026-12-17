@@ -11,6 +11,8 @@ import {
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
 import { StatusBadge } from '@/components/ui/Badge';
+import { useAuth } from '@/features/auth/AuthContext';
+import { FilingTaskAdvisory } from './FilingTaskAdvisory';
 import {
   CONFIRMATION_CONTROL_COPY,
   formatFilingStatusLabel,
@@ -31,6 +33,8 @@ export function FilingTransitionDialog({
   submitting = false,
   serverError = null,
 }) {
+  const { user } = useAuth();
+  const actorScope = `${user?.role || 'STAFF'}:${user?.id || 'anon'}`;
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [filedAt, setFiledAt] = useState(getTodayUtcInputValue());
@@ -171,6 +175,13 @@ export function FilingTransitionDialog({
             {refreshedNotice}
           </div>
         )}
+
+        <FilingTaskAdvisory
+          filingId={filing.id}
+          actorScope={actorScope}
+          targetStatus={action.toStatus}
+          variant="dialog"
+        />
 
         {actionNoLongerValidReason && (
           <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-warning-soft/60 p-3 text-xs text-navy" role="alert">

@@ -21,6 +21,7 @@ import {
   updateChecklistRequest,
 } from '@/api/checklists.api';
 import { fetchAllActiveServicesRequest } from '@/api/services.api';
+import { invalidateServiceAndChecklistQueries } from '@/api/invalidation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -81,8 +82,7 @@ export function ChecklistDetailsPage() {
       await updateChecklistRequest(templateId, payload);
       toast.success(`Updated template "${payload.name}"`);
       setEditTemplateOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['checklist-template', templateId] });
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
+      await invalidateServiceAndChecklistQueries(queryClient, { templateId });
     } catch (error) {
       setTemplateError(error?.message || 'Unable to update checklist template');
     } finally {
@@ -98,8 +98,7 @@ export function ChecklistDetailsPage() {
       await updateChecklistRequest(template.id, { isActive: nextActive });
       toast.success(nextActive ? 'Checklist template activated' : 'Checklist template deactivated');
       setStatusConfirmOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['checklist-template', templateId] });
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
+      await invalidateServiceAndChecklistQueries(queryClient, { templateId });
     } catch (error) {
       toast.error(error?.message || 'Unable to change checklist status');
     } finally {
@@ -131,8 +130,7 @@ export function ChecklistDetailsPage() {
         toast.success(`Added item "${payload.title}"`);
       }
       setItemDialogOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['checklist-template', templateId] });
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
+      await invalidateServiceAndChecklistQueries(queryClient, { templateId });
     } catch (error) {
       setItemError(error?.message || 'Unable to save checklist item');
     } finally {
@@ -147,8 +145,7 @@ export function ChecklistDetailsPage() {
       await removeChecklistItemRequest(templateId, removingItem.id);
       toast.success(`Removed item "${removingItem.title}"`);
       setRemovingItem(null);
-      await queryClient.invalidateQueries({ queryKey: ['checklist-template', templateId] });
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
+      await invalidateServiceAndChecklistQueries(queryClient, { templateId });
     } catch (error) {
       toast.error(error?.message || 'Unable to remove checklist item');
     } finally {
@@ -171,7 +168,7 @@ export function ChecklistDetailsPage() {
         nextItems.map((item) => item.id)
       );
       toast.success('Checklist item order updated');
-      await queryClient.invalidateQueries({ queryKey: ['checklist-template', templateId] });
+      await invalidateServiceAndChecklistQueries(queryClient, { templateId });
     } catch (error) {
       toast.error(error?.message || 'Unable to reorder checklist items');
     } finally {

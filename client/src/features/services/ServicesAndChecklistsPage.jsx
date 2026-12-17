@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -28,6 +28,7 @@ import {
   fetchChecklistsRequest,
   updateChecklistRequest,
 } from '@/api/checklists.api';
+import { invalidateServiceAndChecklistQueries } from '@/api/invalidation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -85,6 +86,16 @@ export function ServicesAndChecklistsPage() {
     defaultSort: 'name:asc',
     debounceMs: SEARCH_DEBOUNCE_MS,
   });
+
+  const urlSearch = searchParams.get('search') || '';
+  useEffect(() => {
+    if (activeTab === 'services' && urlSearch && urlSearch !== serviceFilters.state.appliedSearch) {
+      serviceFilters.setSearchInput(urlSearch);
+      serviceFilters.submitSearch(urlSearch);
+    }
+    // Sync initial/route ?search= parameter when switching from Checklists or Filings links
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, urlSearch]);
 
   // Modals & action state
   const [serviceFormOpen, setServiceFormOpen] = useState(false);
@@ -222,8 +233,9 @@ export function ServicesAndChecklistsPage() {
         toast.success(`Created service ${payload.code}`);
       }
       setServiceFormOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['services'] });
-      await queryClient.invalidateQueries({ queryKey: ['services-dropdown-active'] });
+      await invalidateServiceAndChecklistQueries(queryClient, {
+        serviceId: editingService?.id || null,
+      });
     } catch (error) {
       setServiceFormError(error?.message || 'Unable to save service');
     } finally {
@@ -243,9 +255,9 @@ export function ServicesAndChecklistsPage() {
           : `Deactivated service ${serviceStatusDialog.code}`
       );
       setServiceStatusDialog(null);
-      await queryClient.invalidateQueries({ queryKey: ['services'] });
-      await queryClient.invalidateQueries({ queryKey: ['services-dropdown-active'] });
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
+      await invalidateServiceAndChecklistQueries(queryClient, {
+        serviceId: serviceStatusDialog.id,
+      });
     } catch (error) {
       toast.error(error?.message || 'Unable to update service status');
     } finally {
@@ -277,8 +289,10 @@ export function ServicesAndChecklistsPage() {
         toast.success(`Created checklist template "${payload.name}"`);
       }
       setTemplateFormOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
-      await queryClient.invalidateQueries({ queryKey: ['services'] });
+      await invalidateServiceAndChecklistQueries(queryClient, {
+        templateId: editingTemplate?.id || null,
+        serviceId: payload.serviceId || editingTemplate?.serviceId || null,
+      });
     } catch (error) {
       setTemplateFormError(error?.message || 'Unable to save checklist template');
     } finally {
@@ -298,8 +312,10 @@ export function ServicesAndChecklistsPage() {
           : `Deactivated template "${templateStatusDialog.name}"`
       );
       setTemplateStatusDialog(null);
-      await queryClient.invalidateQueries({ queryKey: ['checklists'] });
-      await queryClient.invalidateQueries({ queryKey: ['services'] });
+      await invalidateServiceAndChecklistQueries(queryClient, {
+        templateId: templateStatusDialog.id,
+        serviceId: templateStatusDialog.serviceId || null,
+      });
     } catch (error) {
       toast.error(error?.message || 'Unable to update template status');
     } finally {
@@ -860,11 +876,19 @@ export function ServicesAndChecklistsPage() {
                         <TableCell>
                           {tpl.service ? (
                             <div className="space-y-1">
-                              <span className="font-mono text-xs font-medium text-navy">
+                              <Link
+                                to={`${basePath}/services?search=${encodeURIComponent(tpl.service.code)}`}
+                                className="font-mono text-xs font-medium text-primary hover:underline"
+                              >
                                 {tpl.service.code}
-                              </span>
+                              </Link>
                               <div className="text-xs text-slate-500">
-                                {tpl.service.name}
+                                <Link
+                                  to={`${basePath}/services?search=${encodeURIComponent(tpl.service.code)}`}
+                                  className="hover:text-navy hover:underline"
+                                >
+                                  {tpl.service.name}
+                                </Link>
                                 {!tpl.service.isActive && (
                                   <span className="ml-1.5 font-medium text-warning">(Service Inactive)</span>
                                 )}

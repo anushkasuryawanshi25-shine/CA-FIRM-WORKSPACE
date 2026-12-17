@@ -20,6 +20,7 @@ import {
 } from './filingConstants';
 
 const CLIENT_PORTAL_FILING_FILTERS = {
+  clientId: 'ALL',
   status: 'ALL',
   serviceId: 'ALL',
   financialYear: 'ALL',
@@ -37,11 +38,13 @@ export function ClientPortalFilingsPage() {
   });
 
   const [sortBy, sortOrder] = filters.state.sort.split(':');
+  const selectedClientId = filters.state.filters.clientId;
 
   const queryParams = {
     page: filters.state.page,
     limit: 15,
     search: filters.state.appliedSearch || undefined,
+    clientId: selectedClientId === 'ALL' ? undefined : selectedClientId,
     status: filters.state.filters.status,
     serviceId: filters.state.filters.serviceId === 'ALL' ? undefined : filters.state.filters.serviceId,
     financialYear:
@@ -68,13 +71,21 @@ export function ClientPortalFilingsPage() {
     enabled: Boolean(user?.id),
   });
 
-  const primaryLinkedClientId = linkedClientsQuery.data?.clients?.[0]?.id || user?.clients?.[0]?.id || null;
+  const linkedClients = useMemo(
+    () => linkedClientsQuery.data?.clients || user?.clients || [],
+    [linkedClientsQuery.data, user?.clients]
+  );
+  const hasMultipleClients = linkedClients.length > 1;
+  const serviceSourceClientId =
+    selectedClientId && selectedClientId !== 'ALL'
+      ? selectedClientId
+      : linkedClients[0]?.id || null;
 
   const clientEnrollmentsQuery = useQuery({
-    queryKey: ['client-portal-filings-services', primaryLinkedClientId],
+    queryKey: ['client-portal-filings-services', serviceSourceClientId],
     queryFn: ({ signal }) =>
-      fetchClientEnrollmentsRequest(primaryLinkedClientId, { limit: 100 }, { signal }),
-    enabled: Boolean(primaryLinkedClientId),
+      fetchClientEnrollmentsRequest(serviceSourceClientId, { limit: 100 }, { signal }),
+    enabled: Boolean(serviceSourceClientId),
   });
 
   const data = filingsQuery.data;
@@ -116,7 +127,8 @@ export function ClientPortalFilingsPage() {
         filters={filters}
         searchInputRef={searchInputRef}
         role="CLIENT"
-        hideClientFilter
+        hideClientFilter={!hasMultipleClients}
+        clients={linkedClients}
         services={clientSafeServiceOptions}
       />
 
@@ -152,6 +164,9 @@ export function ClientPortalFilingsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {hasMultipleClients && (
+                    <TableHead className="px-3 py-2.5 min-w-[160px]">Organization</TableHead>
+                  )}
                   <TableHead className="px-3 py-2.5 min-w-[180px]">Service</TableHead>
                   <TableHead className="px-3 py-2.5 min-w-[150px] whitespace-normal">Filing Period</TableHead>
                   <TableHead className="px-3 py-2.5 whitespace-normal">Financial Year</TableHead>
@@ -165,6 +180,14 @@ export function ClientPortalFilingsPage() {
               <TableBody>
                 {filings.map((filing) => (
                   <TableRow key={filing.id}>
+                    {hasMultipleClients && (
+                      <TableCell className="px-3 py-2.5 min-w-[160px]">
+                        <div>
+                          <p className="font-medium text-navy leading-snug">{filing.client?.legalName}</p>
+                          <p className="font-mono text-[11px] text-slate-500">{filing.client?.clientCode}</p>
+                        </div>
+                      </TableCell>
+                    )}
                     <TableCell className="px-3 py-2.5 min-w-[180px]">
                       <div>
                         <p className="font-semibold text-navy leading-snug">{filing.service?.name}</p>

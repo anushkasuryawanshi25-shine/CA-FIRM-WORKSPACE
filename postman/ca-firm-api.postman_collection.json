@@ -1352,9 +1352,11 @@
               "script": {
                 "exec": [
                   "pm.test('Clients listed (200)', function () { pm.response.to.have.status(200); });",
-                  "const data = pm.response.json().data;",
-                  "pm.expect(data.clients).to.be.an('array');",
-                  "pm.expect(data.counts).to.have.property('total');"
+                  "pm.test('Clients response returns array and counts', function () {",
+                  "  const listData = pm.response.json().data;",
+                  "  pm.expect(listData.clients).to.be.an('array');",
+                  "  pm.expect(listData.counts).to.have.property('total');",
+                  "});"
                 ],
                 "type": "text/javascript"
               }
@@ -9175,6 +9177,1708 @@
                 "v1",
                 "filings",
                 "{{filingLifecycleId}}",
+                "tasks"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09. Phase 3B End-to-End Integration",
+      "item": [
+        {
+          "name": "Get CSRF Token & Initialize Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF token retrieved (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('csrfToken', pm.response.json().data.csrfToken);",
+                  "  pm.environment.set('b5Tag', String(Date.now()).slice(-6));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/csrf-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "csrf-token"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Login (Batch 5 Integration)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Creates Service for E2E Flow (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Service created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('b5ServiceId', pm.response.json().data.service.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"B5_E2E_{{b5Tag}}\",\n  \"name\": \"Batch 5 E2E GST {{b5Tag}}\",\n  \"category\": \"GST\",\n  \"defaultFrequency\": \"MONTHLY\",\n  \"requiresReceiptFile\": true,\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "services"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Creates Default Checklist Template (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Default checklist created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('b5ChecklistId', pm.response.json().data.template.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"B5 Default Checklist {{b5Tag}}\",\n  \"serviceId\": \"{{b5ServiceId}}\",\n  \"isDefaultForService\": true,\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checklists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "checklists"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Adds Checklist Item (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Checklist item added (201)', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"GSTR-2B Reconciliation Sheet\",\n  \"isMandatory\": true,\n  \"acceptedFormats\": \"PDF,XLSX\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checklists/{{b5ChecklistId}}/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "checklists",
+                "{{b5ChecklistId}}",
+                "items"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Creates ONBOARDING Client (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ONBOARDING client created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const c = pm.response.json().data.client;",
+                  "  pm.expect(c.status).to.eql('ONBOARDING');",
+                  "  pm.environment.set('b5ClientId', c.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientCode\": \"B5C{{b5Tag}}\",\n  \"legalName\": \"Batch 5 E2E Enterprises {{b5Tag}}\",\n  \"entityType\": \"PRIVATE_LIMITED\",\n  \"status\": \"ONBOARDING\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Fetches Staff Profile ID for Assignment (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Located target staff profile (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const staffEmail = pm.environment.get('staffEmail');",
+                  "  const rows = pm.response.json().data.staff || [];",
+                  "  const match = rows.find((s) => s.user && s.user.email === staffEmail);",
+                  "  pm.expect(match, 'Staff profile found').to.be.an('object');",
+                  "  pm.environment.set('b5StaffProfileId', match.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/staff?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "staff"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Assigns Staff to ONBOARDING Client (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff assigned to client (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('b5OnboardingAssignmentId', pm.response.json().data.assignment.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffProfileId\": \"{{b5StaffProfileId}}\",\n  \"assignmentRole\": \"PRIMARY\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "assignments"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Fetches Eligible Client Portal User (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Located eligible portal user (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const clientEmail = pm.environment.get('clientEmail');",
+                  "  const rows = pm.response.json().data.users || [];",
+                  "  const match = rows.find((u) => u.email === clientEmail);",
+                  "  pm.expect(match, 'Portal user found').to.be.an('object');",
+                  "  pm.environment.set('b5ClientUserId', match.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/eligible-users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "eligible-users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Links Client Portal User (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client portal account linked (201)', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{b5ClientUserId}}\",\n  \"isPrimaryContact\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Enrolls ONBOARDING Client Into Service (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client enrolled & default checklist inherited (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const enr = pm.response.json().data.enrollment;",
+                  "  pm.expect(enr.checklistTemplateId).to.eql(pm.environment.get('b5ChecklistId'));",
+                  "  pm.environment.set('b5EnrollmentId', enr.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": \"{{b5ServiceId}}\",\n  \"startDate\": \"2026-04-01\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "services"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Login (Batch 5 Verification)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Service Detail Returns Scoped Active Count Only (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff receives scoped activeEnrollmentsCount without firm totals (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const svc = pm.response.json().data.service;",
+                  "  pm.expect(svc.activeEnrollmentsCount).to.eql(1);",
+                  "  pm.expect(svc.totalEnrollmentsCount).to.eql(undefined);",
+                  "  pm.expect(svc.filingsCount).to.eql(undefined);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/services/{{b5ServiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "services",
+                "{{b5ServiceId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Nonexistent Filing Returns 403 FORBIDDEN (Existence Hiding)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Nonexistent filing denied consistently with 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/00000000-0000-4000-8000-000000000999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "00000000-0000-4000-8000-000000000999"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Creates Self-Assigned Filing for ONBOARDING Client (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing created by Staff on ONBOARDING client (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const f = pm.response.json().data.filing;",
+                  "  pm.expect(f.checklistTemplateId).to.eql(pm.environment.get('b5ChecklistId'));",
+                  "  pm.environment.set('b5FilingId', f.id);",
+                  "  pm.environment.set('b5FilingUpdatedAt', f.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientServiceId\": \"{{b5EnrollmentId}}\",\n  \"filingPeriodKey\": \"2026-10\",\n  \"priority\": \"HIGH\",\n  \"internalDueDate\": \"2026-11-10\",\n  \"statutoryDueDate\": \"2026-11-20\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Creates Filing-Linked Task (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing task created by Staff (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const t = pm.response.json().data.task;",
+                  "  pm.environment.set('b5FilingTaskId', t.id);",
+                  "  pm.environment.set('b5FilingTaskUpdatedAt', t.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filingId\": \"{{b5FilingId}}\",\n  \"title\": \"Reconcile GSTR-2B Entries\",\n  \"priority\": \"URGENT\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Transitions Task TODO -> IN_PROGRESS (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Task transitioned to IN_PROGRESS (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('b5FilingTaskUpdatedAt', pm.response.json().data.task.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCurrentStatus\": \"TODO\",\n  \"expectedUpdatedAt\": \"{{b5FilingTaskUpdatedAt}}\",\n  \"toStatus\": \"IN_PROGRESS\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks/{{b5FilingTaskId}}/transition",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks",
+                "{{b5FilingTaskId}}",
+                "transition"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Transitions Filing CREATED -> READY_FOR_PREPARATION (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing moved to READY_FOR_PREPARATION (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('b5FilingUpdatedAt', pm.response.json().data.filing.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCurrentStatus\": \"CREATED\",\n  \"expectedUpdatedAt\": \"{{b5FilingUpdatedAt}}\",\n  \"toStatus\": \"READY_FOR_PREPARATION\",\n  \"reason\": \"Documents collected offline from onboarding client\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{b5FilingId}}/transition",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{b5FilingId}}",
+                "transition"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff Queries Client Tasks Summary Endpoint (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client tasks endpoint returns genuine scoped tasks (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.counts.total).to.eql(1);",
+                  "  pm.expect(d.tasks[0].id).to.eql(pm.environment.get('b5FilingTaskId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "tasks"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Login (Governance & Reopen Recovery)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin re-authenticated (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Cancels Filing Before Assignment Removal (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing cancelled (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('b5FilingUpdatedAt', pm.response.json().data.filing.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCurrentStatus\": \"READY_FOR_PREPARATION\",\n  \"expectedUpdatedAt\": \"{{b5FilingUpdatedAt}}\",\n  \"toStatus\": \"CANCELLED\",\n  \"reason\": \"Temporary engagement pause\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{b5FilingId}}/transition",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{b5FilingId}}",
+                "transition"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Removes Staff Assignment From Client (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Assignment revoked (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/assignments/{{b5OnboardingAssignmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "assignments",
+                "{{b5OnboardingAssignmentId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Reopens Cancelled Filing -> Auto-Clears Ineligible Assignee (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing reopened cleanly & ineligible assignedStaffId auto-cleared (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.filing.status).to.eql('CREATED');",
+                  "  pm.expect(d.filing.assignedStaffId).to.eql(null);",
+                  "  pm.expect(d.historyEntry.metadata.clearedAssignedStaffId).to.eql(pm.environment.get('b5StaffProfileId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedCurrentStatus\": \"CANCELLED\",\n  \"expectedUpdatedAt\": \"{{b5FilingUpdatedAt}}\",\n  \"toStatus\": \"CREATED\",\n  \"reason\": \"Client confirmed resume after assignment change\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{b5FilingId}}/transition",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{b5FilingId}}",
+                "transition"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client Portal Login & Privacy Isolation Verification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client portal user logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{clientPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client Portal Reads Filing Safely Redacted & Tasks Denied (200 & 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client sees filing without internal notes/tasks (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const f = pm.response.json().data.filing;",
+                  "  pm.expect(f.notes).to.eql(undefined);",
+                  "  pm.expect(f.tasks).to.eql(undefined);",
+                  "  pm.expect(f.assignedStaff).to.eql(undefined);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{b5FilingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{b5FilingId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client Portal Denied Access to Firm Tasks (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client portal blocked from /tasks (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Login (Catalog, Pending User & Inactive Client Guards)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Deactivates Service & Still Edits Checklist Metadata (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Service deactivated (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/services/{{b5ServiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "services",
+                "{{b5ServiceId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Updates Checklist Description on Deactivated Service (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Checklist metadata edit allowed when service inactive (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Metadata edited safely after service deactivation\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checklists/{{b5ChecklistId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "checklists",
+                "{{b5ChecklistId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Provisions Pending Client User -> Blocks Direct ACTIVE (400) -> Restores Pending (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pending user provisioned without password (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const u = pm.response.json().data.user;",
+                  "  pm.expect(u.hasPassword).to.eql(false);",
+                  "  pm.environment.set('b5PendingUserId', u.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"CLIENT\",\n  \"fullName\": \"Pending Recovery Check {{b5Tag}}\",\n  \"email\": \"pending_b5_{{b5Tag}}@test.local\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pending User Direct Activation Rejected (400 PENDING_ACTIVATION_REQUIRED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cannot force PENDING_ACTIVATION user without password to ACTIVE (400)', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('PENDING_ACTIVATION_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{b5PendingUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{b5PendingUserId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Suspend Pending User Then Restore PENDING_ACTIVATION (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pending user suspended cleanly (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{b5PendingUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{b5PendingUserId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Restore Unactivated Suspended User to PENDING_ACTIVATION (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Restored unactivated user to PENDING_ACTIVATION (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.user.status).to.eql('PENDING_ACTIVATION');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PENDING_ACTIVATION\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{b5PendingUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{b5PendingUserId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Deactivate Client & Verify INACTIVE Client Blocks Task Creation (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client marked INACTIVE (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\",\n  \"reason\": \"Batch 5 closure test\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{b5ClientId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{b5ClientId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Task on INACTIVE Client Rejected (409 CLIENT_INACTIVE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('INACTIVE client blocks task creation (409)', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CLIENT_INACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{b5ClientId}}\",\n  \"title\": \"Blocked Inactive Client Task\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
                 "tasks"
               ]
             }

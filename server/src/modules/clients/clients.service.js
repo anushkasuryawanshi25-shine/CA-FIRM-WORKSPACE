@@ -1,7 +1,26 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { assertClientAccess } from './clients.access.js';
+
+function handleAssignmentMutationErrors(error) {
+  if (isTransientMysqlLockError(error)) {
+    throw new AppError(
+      409,
+      'CONCURRENT_ASSIGNMENT_CONFLICT',
+      'Concurrent client assignment modification detected. Please retry your request.'
+    );
+  }
+  if (error?.code === 'P2002') {
+    const target = Array.isArray(error?.meta?.target) ? error.meta.target.join(',') : String(error?.meta?.target || '');
+    if (target.includes('clientId') && target.includes('staffProfileId')) {
+      throw new AppError(409, 'DUPLICATE_ASSIGNMENT', 'This staff member is already assigned to this client');
+    }
+    throw new AppError(409, 'DUPLICATE_ASSIGNMENT', 'Client assignment already exists');
+  }
+  throw error;
+}
 
 function toUtcDateOrNull(dateStr) {
   if (dateStr === undefined) return undefined;
@@ -552,46 +571,67 @@ export async function updateClient({ clientId, actor, payload, ipAddress, userAg
 }
 
 export async function updateClientStatus({ clientId, actor, status, reason, ipAddress, userAgent }) {
-  const existing = await prisma.client.findUnique({
-    where: { id: clientId },
-    select: { id: true, clientCode: true, status: true },
-  });
+  try {
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        let rows;
+        if (typeof tx.$queryRaw === 'function') {
+          rows = await tx.$queryRaw`SELECT id, clientCode, status FROM clients WHERE id = ${clientId} FOR UPDATE`;
+        } else {
+          const found = await tx.client.findUnique({
+            where: { id: clientId },
+            select: { id: true, clientCode: true, status: true },
+          });
+          rows = found ? [found] : [];
+        }
+        const existing = Array.isArray(rows) ? rows[0] : null;
 
-  if (!existing) {
-    throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
-  }
+        if (!existing) {
+          throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
+        }
 
-  if (existing.status === status) {
-    throw new AppError(400, 'STATUS_UNCHANGED', `Client is already in ${status} status`);
-  }
+        if (existing.status === status) {
+          throw new AppError(400, 'STATUS_UNCHANGED', `Client is already in ${status} status`);
+        }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const client = await tx.client.update({
-      where: { id: clientId },
-      data: { status },
-    });
+        const client = await tx.client.update({
+          where: { id: clientId },
+          data: { status },
+        });
 
-    await recordAuditEvent({
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: 'CLIENT_STATUS_CHANGED',
-      entityType: 'Client',
-      entityId: client.id,
-      clientId: client.id,
-      ipAddress,
-      userAgent,
-      metadata: {
-        previousStatus: existing.status,
-        newStatus: status,
-        reason: reason || null,
+        await recordAuditEvent({
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: 'CLIENT_STATUS_CHANGED',
+          entityType: 'Client',
+          entityId: client.id,
+          clientId: client.id,
+          ipAddress,
+          userAgent,
+          metadata: {
+            previousStatus: existing.status,
+            newStatus: status,
+            reason: reason || null,
+          },
+          tx,
+        });
+
+        return client;
       },
-      tx,
-    });
+      { isolationLevel: 'Serializable' }
+    );
 
-    return client;
-  });
-
-  return formatClientListItemForRole(updated, actor.role);
+    return formatClientListItemForRole(updated, actor.role);
+  } catch (error) {
+    if (isTransientMysqlLockError(error)) {
+      throw new AppError(
+        409,
+        'CONCURRENT_CLIENT_CONFLICT',
+        'Concurrent client status modification detected. Please retry your request.'
+      );
+    }
+    throw error;
+  }
 }
 
 export async function listClientPortalUsers({ clientId, actor }) {
@@ -909,107 +949,142 @@ export async function listClientAssignments({ clientId, actor, includeInactive =
 export async function assignStaffToClient({ clientId, actor, payload, ipAddress, userAgent }) {
   const { staffProfileId, assignmentRole } = payload;
 
-  const client = await prisma.client.findUnique({
-    where: { id: clientId },
-    select: { id: true, status: true, clientCode: true },
-  });
-  if (!client) {
-    throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
-  }
-  if (client.status === 'INACTIVE') {
-    throw new AppError(409, 'CLIENT_INACTIVE', 'Cannot assign staff to an inactive client profile');
-  }
-
-  const staffProfile = await prisma.staffProfile.findUnique({
+  const preStaff = await prisma.staffProfile.findUnique({
     where: { id: staffProfileId },
-    include: {
-      user: { select: { id: true, fullName: true, email: true, role: true, status: true } },
-    },
+    select: { id: true, userId: true },
   });
-  if (!staffProfile || !staffProfile.user) {
+  if (!preStaff) {
     throw new AppError(404, 'STAFF_NOT_FOUND', 'Staff profile not found');
   }
-  if (staffProfile.user.role !== 'STAFF') {
-    throw new AppError(400, 'INVALID_STAFF_ROLE', 'Only STAFF accounts can be assigned to clients');
-  }
-  if (staffProfile.user.status !== 'ACTIVE') {
-    throw new AppError(
-      409,
-      'STAFF_ACCOUNT_NOT_ACTIVE',
-      'Only ACTIVE staff accounts can be assigned to clients'
-    );
-  }
 
-  const assignment = await prisma.$transaction(async (tx) => {
-    const existing = await tx.clientAssignment.findUnique({
-      where: { clientId_staffProfileId: { clientId, staffProfileId } },
-    });
+  try {
+    const assignment = await prisma.$transaction(
+      async (tx) => {
+        // Canonical top-down hierarchy: Client (L1 FOR SHARE) -> User (L5 FOR SHARE) -> StaffProfile (L5 FOR SHARE) -> ClientAssignment (L5 FOR UPDATE)
+        let client;
+        if (typeof tx.$queryRaw === 'function') {
+          const clientRows = await tx.$queryRaw`SELECT id, status, clientCode FROM clients WHERE id = ${clientId} FOR SHARE`;
+          client = Array.isArray(clientRows) ? clientRows[0] || null : null;
+        } else {
+          client = await tx.client.findUnique({
+            where: { id: clientId },
+            select: { id: true, status: true, clientCode: true },
+          });
+        }
+        if (!client) {
+          throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
+        }
+        if (client.status === 'INACTIVE') {
+          throw new AppError(409, 'CLIENT_INACTIVE', 'Cannot assign staff to an inactive client profile');
+        }
 
-    if (existing && existing.isActive) {
-      throw new AppError(409, 'DUPLICATE_ASSIGNMENT', 'This staff member is already actively assigned to this client');
-    }
+        let staffUser;
+        if (typeof tx.$queryRaw === 'function') {
+          const userRows = await tx.$queryRaw`SELECT id, fullName, email, role, status FROM users WHERE id = ${preStaff.userId} FOR SHARE`;
+          staffUser = Array.isArray(userRows) ? userRows[0] || null : null;
+        } else {
+          const sp = await tx.staffProfile.findUnique({
+            where: { id: staffProfileId },
+            include: { user: { select: { id: true, fullName: true, email: true, role: true, status: true } } },
+          });
+          staffUser = sp?.user || null;
+        }
+        if (!staffUser) {
+          throw new AppError(404, 'STAFF_NOT_FOUND', 'Staff profile not found');
+        }
+        if (staffUser.role !== 'STAFF') {
+          throw new AppError(400, 'INVALID_STAFF_ROLE', 'Only STAFF accounts can be assigned to clients');
+        }
+        if (staffUser.status !== 'ACTIVE') {
+          throw new AppError(
+            409,
+            'STAFF_ACCOUNT_NOT_ACTIVE',
+            'Only ACTIVE staff accounts can be assigned to clients'
+          );
+        }
 
-    const now = new Date();
-    const record = existing
-      ? await tx.clientAssignment.update({
-          where: { id: existing.id },
-          data: {
-            assignmentRole,
-            isActive: true,
-            assignedById: actor.id,
-            assignedAt: now,
-            unassignedAt: null,
-          },
-          include: {
-            assignedBy: { select: { id: true, fullName: true, email: true } },
-            staffProfile: {
-              include: {
-                user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
-              },
-            },
-          },
-        })
-      : await tx.clientAssignment.create({
-          data: {
-            clientId,
-            staffProfileId,
-            assignmentRole,
-            isActive: true,
-            assignedById: actor.id,
-            assignedAt: now,
-          },
-          include: {
-            assignedBy: { select: { id: true, fullName: true, email: true } },
-            staffProfile: {
-              include: {
-                user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
-              },
-            },
-          },
+        if (typeof tx.$queryRaw === 'function') {
+          const spRows = await tx.$queryRaw`SELECT id, userId FROM staff_profiles WHERE id = ${staffProfileId} FOR SHARE`;
+          if (!Array.isArray(spRows) || !spRows[0]) {
+            throw new AppError(404, 'STAFF_NOT_FOUND', 'Staff profile not found');
+          }
+          await tx.$queryRaw`SELECT id FROM client_assignments WHERE clientId = ${clientId} AND staffProfileId = ${staffProfileId} FOR UPDATE`;
+        }
+
+        const existing = await tx.clientAssignment.findUnique({
+          where: { clientId_staffProfileId: { clientId, staffProfileId } },
         });
 
-    await recordAuditEvent({
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: 'CLIENT_ASSIGNMENT_CREATED',
-      entityType: 'ClientAssignment',
-      entityId: record.id,
-      clientId,
-      ipAddress,
-      userAgent,
-      metadata: {
-        staffProfileId,
-        staffEmail: staffProfile.user.email,
-        assignmentRole: record.assignmentRole,
-        reactivated: Boolean(existing),
+        if (existing && existing.isActive) {
+          throw new AppError(409, 'DUPLICATE_ASSIGNMENT', 'This staff member is already actively assigned to this client');
+        }
+
+        const now = new Date();
+        const record = existing
+          ? await tx.clientAssignment.update({
+              where: { id: existing.id },
+              data: {
+                assignmentRole,
+                isActive: true,
+                assignedById: actor.id,
+                assignedAt: now,
+                unassignedAt: null,
+              },
+              include: {
+                assignedBy: { select: { id: true, fullName: true, email: true } },
+                staffProfile: {
+                  include: {
+                    user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
+                  },
+                },
+              },
+            })
+          : await tx.clientAssignment.create({
+              data: {
+                clientId,
+                staffProfileId,
+                assignmentRole,
+                isActive: true,
+                assignedById: actor.id,
+                assignedAt: now,
+              },
+              include: {
+                assignedBy: { select: { id: true, fullName: true, email: true } },
+                staffProfile: {
+                  include: {
+                    user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
+                  },
+                },
+              },
+            });
+
+        await recordAuditEvent({
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: 'CLIENT_ASSIGNMENT_CREATED',
+          entityType: 'ClientAssignment',
+          entityId: record.id,
+          clientId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            staffProfileId,
+            staffEmail: staffUser.email,
+            assignmentRole: record.assignmentRole,
+            reactivated: Boolean(existing),
+          },
+          tx,
+        });
+
+        return record;
       },
-      tx,
-    });
+      { isolationLevel: 'Serializable' }
+    );
 
-    return record;
-  });
-
-  return formatAssignmentItem(assignment);
+    return formatAssignmentItem(assignment);
+  } catch (error) {
+    handleAssignmentMutationErrors(error);
+  }
 }
 
 export async function updateClientAssignment({
@@ -1020,232 +1095,319 @@ export async function updateClientAssignment({
   ipAddress,
   userAgent,
 }) {
-  const existing = await prisma.clientAssignment.findUnique({
+  const preExisting = await prisma.clientAssignment.findUnique({
     where: { id: assignmentId },
-    include: {
-      client: { select: { id: true, status: true } },
-      staffProfile: {
-        include: { user: { select: { id: true, email: true, fullName: true, role: true, status: true } } },
-      },
+    select: {
+      id: true,
+      clientId: true,
+      staffProfileId: true,
+      staffProfile: { select: { id: true, userId: true } },
     },
   });
 
-  if (!existing || existing.clientId !== clientId) {
+  if (!preExisting || preExisting.clientId !== clientId) {
     throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Client assignment not found');
   }
 
-  if (payload.reassignToStaffProfileId || payload.isActive === true) {
-    if (existing.client?.status === 'INACTIVE') {
-      throw new AppError(409, 'CLIENT_INACTIVE', 'Cannot assign or reactivate staff for an inactive client');
-    }
-  }
-
-  if (!payload.reassignToStaffProfileId && payload.isActive === true) {
-    if (existing.staffProfile?.user?.role !== 'STAFF' || existing.staffProfile?.user?.status !== 'ACTIVE') {
-      throw new AppError(
-        409,
-        'STAFF_ACCOUNT_NOT_ACTIVE',
-        'Only ACTIVE staff accounts can be assigned or reactivated on clients'
-      );
-    }
-  }
-
+  let preTargetStaff = null;
   if (payload.reassignToStaffProfileId) {
-    const targetStaffId = payload.reassignToStaffProfileId;
-    if (targetStaffId === existing.staffProfileId) {
+    if (payload.reassignToStaffProfileId === preExisting.staffProfileId) {
       throw new AppError(400, 'INVALID_REASSIGNMENT', 'Target staff member is already assigned on this record');
     }
-
-    const targetStaff = await prisma.staffProfile.findUnique({
-      where: { id: targetStaffId },
-      include: { user: { select: { id: true, email: true, fullName: true, role: true, status: true } } },
+    preTargetStaff = await prisma.staffProfile.findUnique({
+      where: { id: payload.reassignToStaffProfileId },
+      select: { id: true, userId: true },
     });
-    if (!targetStaff || !targetStaff.user) {
+    if (!preTargetStaff) {
       throw new AppError(404, 'STAFF_NOT_FOUND', 'Target staff profile not found');
     }
-    if (targetStaff.user.role !== 'STAFF') {
-      throw new AppError(400, 'INVALID_STAFF_ROLE', 'Only STAFF accounts can be assigned to clients');
-    }
-    if (targetStaff.user.status !== 'ACTIVE') {
-      throw new AppError(409, 'STAFF_ACCOUNT_NOT_ACTIVE', 'Only ACTIVE staff accounts can receive reassignments');
-    }
+  }
 
-    const newAssignment = await prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const targetExisting = await tx.clientAssignment.findUnique({
-        where: { clientId_staffProfileId: { clientId, staffProfileId: targetStaffId } },
-      });
-      if (targetExisting && targetExisting.isActive) {
-        throw new AppError(409, 'DUPLICATE_ASSIGNMENT', 'Target staff member already has an active assignment for this client');
-      }
+  try {
+    const updatedRow = await prisma.$transaction(
+      async (tx) => {
+        // Canonical top-down hierarchy: Client (L1) -> Users (sorted L5) -> StaffProfiles (sorted L5) -> ClientAssignment (L5)
+        let clientStatus = null;
+        if (typeof tx.$queryRaw === 'function') {
+          const clientRows = await tx.$queryRaw`SELECT id, status FROM clients WHERE id = ${clientId} FOR SHARE`;
+          clientStatus = Array.isArray(clientRows) && clientRows[0] ? clientRows[0].status : null;
+        } else {
+          const c = await tx.client.findUnique({ where: { id: clientId }, select: { id: true, status: true } });
+          clientStatus = c?.status || null;
+        }
+        if (!clientStatus) {
+          throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
+        }
 
-      await tx.clientAssignment.update({
-        where: { id: existing.id },
-        data: {
-          isActive: false,
-          unassignedAt: now,
-        },
-      });
+        const userIdsToLock = [...new Set([preExisting.staffProfile?.userId, preTargetStaff?.userId].filter(Boolean))].sort();
+        const lockedUsers = new Map();
+        for (const uid of userIdsToLock) {
+          if (typeof tx.$queryRaw === 'function') {
+            const rows = await tx.$queryRaw`SELECT id, email, fullName, role, status FROM users WHERE id = ${uid} FOR SHARE`;
+            if (Array.isArray(rows) && rows[0]) lockedUsers.set(uid, rows[0]);
+          } else {
+            const u = await tx.user.findUnique({
+              where: { id: uid },
+              select: { id: true, email: true, fullName: true, role: true, status: true },
+            });
+            if (u) lockedUsers.set(uid, u);
+          }
+        }
 
-      const nextRole = payload.assignmentRole || existing.assignmentRole;
-      const createdOrUpdated = targetExisting
-        ? await tx.clientAssignment.update({
-            where: { id: targetExisting.id },
+        const spIdsToLock = [...new Set([preExisting.staffProfileId, preTargetStaff?.id].filter(Boolean))].sort();
+        for (const spId of spIdsToLock) {
+          if (typeof tx.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id, userId FROM staff_profiles WHERE id = ${spId} FOR SHARE`;
+          }
+        }
+
+        if (typeof tx.$queryRaw === 'function') {
+          await tx.$queryRaw`SELECT id, clientId, staffProfileId, assignmentRole, isActive FROM client_assignments WHERE id = ${assignmentId} FOR UPDATE`;
+          if (preTargetStaff) {
+            await tx.$queryRaw`SELECT id FROM client_assignments WHERE clientId = ${clientId} AND staffProfileId = ${preTargetStaff.id} FOR UPDATE`;
+          }
+        }
+
+        const existing = await tx.clientAssignment.findUnique({
+          where: { id: assignmentId },
+          include: {
+            client: { select: { id: true, status: true } },
+            staffProfile: {
+              include: { user: { select: { id: true, email: true, fullName: true, role: true, status: true } } },
+            },
+          },
+        });
+        if (!existing || existing.clientId !== clientId || existing.staffProfileId !== preExisting.staffProfileId) {
+          throw new AppError(
+            409,
+            'CONCURRENT_ASSIGNMENT_CONFLICT',
+            'Client assignment changed concurrently. Please refresh and retry.'
+          );
+        }
+
+        if (payload.reassignToStaffProfileId || payload.isActive === true) {
+          if (clientStatus === 'INACTIVE') {
+            throw new AppError(409, 'CLIENT_INACTIVE', 'Cannot assign or reactivate staff for an inactive client');
+          }
+        }
+
+        if (!payload.reassignToStaffProfileId && payload.isActive === true) {
+          const existingStaffUser = lockedUsers.get(existing.staffProfile?.userId) || existing.staffProfile?.user;
+          if (!existingStaffUser || existingStaffUser.role !== 'STAFF' || existingStaffUser.status !== 'ACTIVE') {
+            throw new AppError(
+              409,
+              'STAFF_ACCOUNT_NOT_ACTIVE',
+              'Only ACTIVE staff accounts can be assigned or reactivated on clients'
+            );
+          }
+        }
+
+        if (payload.reassignToStaffProfileId) {
+          const targetStaffId = payload.reassignToStaffProfileId;
+          if (targetStaffId === existing.staffProfileId) {
+            throw new AppError(400, 'INVALID_REASSIGNMENT', 'Target staff member is already assigned on this record');
+          }
+
+          const targetUser = lockedUsers.get(preTargetStaff.userId);
+          if (!targetUser) {
+            throw new AppError(404, 'STAFF_NOT_FOUND', 'Target staff profile not found');
+          }
+          if (targetUser.role !== 'STAFF') {
+            throw new AppError(400, 'INVALID_STAFF_ROLE', 'Only STAFF accounts can be assigned to clients');
+          }
+          if (targetUser.status !== 'ACTIVE') {
+            throw new AppError(409, 'STAFF_ACCOUNT_NOT_ACTIVE', 'Only ACTIVE staff accounts can receive reassignments');
+          }
+
+          const now = new Date();
+          const targetExisting = await tx.clientAssignment.findUnique({
+            where: { clientId_staffProfileId: { clientId, staffProfileId: targetStaffId } },
+          });
+          if (targetExisting && targetExisting.isActive) {
+            throw new AppError(409, 'DUPLICATE_ASSIGNMENT', 'Target staff member already has an active assignment for this client');
+          }
+
+          await tx.clientAssignment.update({
+            where: { id: existing.id },
             data: {
-              assignmentRole: nextRole,
-              isActive: true,
-              assignedById: actor.id,
-              assignedAt: now,
-              unassignedAt: null,
-            },
-            include: {
-              assignedBy: { select: { id: true, fullName: true, email: true } },
-              staffProfile: {
-                include: {
-                  user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
-                },
-              },
-            },
-          })
-        : await tx.clientAssignment.create({
-            data: {
-              clientId,
-              staffProfileId: targetStaffId,
-              assignmentRole: nextRole,
-              isActive: true,
-              assignedById: actor.id,
-              assignedAt: now,
-            },
-            include: {
-              assignedBy: { select: { id: true, fullName: true, email: true } },
-              staffProfile: {
-                include: {
-                  user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
-                },
-              },
+              isActive: false,
+              unassignedAt: now,
             },
           });
 
-      await recordAuditEvent({
-        actorUserId: actor.id,
-        actorRole: actor.role,
-        action: 'CLIENT_ASSIGNMENT_REASSIGNED',
-        entityType: 'ClientAssignment',
-        entityId: createdOrUpdated.id,
-        clientId,
-        ipAddress,
-        userAgent,
-        metadata: {
-          previousAssignmentId: existing.id,
-          fromStaffProfileId: existing.staffProfileId,
-          toStaffProfileId: targetStaffId,
-          toStaffEmail: targetStaff.user.email,
-          assignmentRole: nextRole,
-        },
-        tx,
-      });
+          const nextRole = payload.assignmentRole || existing.assignmentRole;
+          const createdOrUpdated = targetExisting
+            ? await tx.clientAssignment.update({
+                where: { id: targetExisting.id },
+                data: {
+                  assignmentRole: nextRole,
+                  isActive: true,
+                  assignedById: actor.id,
+                  assignedAt: now,
+                  unassignedAt: null,
+                },
+                include: {
+                  assignedBy: { select: { id: true, fullName: true, email: true } },
+                  staffProfile: {
+                    include: {
+                      user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
+                    },
+                  },
+                },
+              })
+            : await tx.clientAssignment.create({
+                data: {
+                  clientId,
+                  staffProfileId: targetStaffId,
+                  assignmentRole: nextRole,
+                  isActive: true,
+                  assignedById: actor.id,
+                  assignedAt: now,
+                },
+                include: {
+                  assignedBy: { select: { id: true, fullName: true, email: true } },
+                  staffProfile: {
+                    include: {
+                      user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
+                    },
+                  },
+                },
+              });
 
-      return createdOrUpdated;
-    });
+          await recordAuditEvent({
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'CLIENT_ASSIGNMENT_REASSIGNED',
+            entityType: 'ClientAssignment',
+            entityId: createdOrUpdated.id,
+            clientId,
+            ipAddress,
+            userAgent,
+            metadata: {
+              previousAssignmentId: existing.id,
+              fromStaffProfileId: existing.staffProfileId,
+              toStaffProfileId: targetStaffId,
+              toStaffEmail: targetUser.email,
+              assignmentRole: nextRole,
+            },
+            tx,
+          });
 
-    return formatAssignmentItem(newAssignment);
-  }
+          return createdOrUpdated;
+        }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const now = new Date();
-    const updateData = {};
-    if (payload.assignmentRole !== undefined) {
-      updateData.assignmentRole = payload.assignmentRole;
-    }
-    if (payload.isActive !== undefined) {
-      updateData.isActive = payload.isActive;
-      updateData.unassignedAt = payload.isActive ? null : now;
-      if (payload.isActive) {
-        updateData.assignedById = actor.id;
-        updateData.assignedAt = now;
-      }
-    }
+        const now = new Date();
+        const updateData = {};
+        if (payload.assignmentRole !== undefined) {
+          updateData.assignmentRole = payload.assignmentRole;
+        }
+        if (payload.isActive !== undefined) {
+          updateData.isActive = payload.isActive;
+          updateData.unassignedAt = payload.isActive ? null : now;
+          if (payload.isActive) {
+            updateData.assignedById = actor.id;
+            updateData.assignedAt = now;
+          }
+        }
 
-    const row = await tx.clientAssignment.update({
-      where: { id: assignmentId },
-      data: updateData,
-      include: {
-        assignedBy: { select: { id: true, fullName: true, email: true } },
-        staffProfile: {
+        const row = await tx.clientAssignment.update({
+          where: { id: assignmentId },
+          data: updateData,
           include: {
-            user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
+            assignedBy: { select: { id: true, fullName: true, email: true } },
+            staffProfile: {
+              include: {
+                user: { select: { id: true, fullName: true, email: true, phone: true, status: true } },
+              },
+            },
           },
-        },
+        });
+
+        await recordAuditEvent({
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: payload.isActive === false ? 'CLIENT_ASSIGNMENT_REMOVED' : 'CLIENT_ASSIGNMENT_UPDATED',
+          entityType: 'ClientAssignment',
+          entityId: row.id,
+          clientId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            staffProfileId: existing.staffProfileId,
+            staffEmail: existing.staffProfile?.user?.email || null,
+            assignmentRole: row.assignmentRole,
+            isActive: row.isActive,
+          },
+          tx,
+        });
+
+        return row;
       },
-    });
+      { isolationLevel: 'Serializable' }
+    );
 
-    await recordAuditEvent({
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: payload.isActive === false ? 'CLIENT_ASSIGNMENT_REMOVED' : 'CLIENT_ASSIGNMENT_UPDATED',
-      entityType: 'ClientAssignment',
-      entityId: row.id,
-      clientId,
-      ipAddress,
-      userAgent,
-      metadata: {
-        staffProfileId: existing.staffProfileId,
-        staffEmail: existing.staffProfile?.user?.email || null,
-        assignmentRole: row.assignmentRole,
-        isActive: row.isActive,
-      },
-      tx,
-    });
-
-    return row;
-  });
-
-  return formatAssignmentItem(updated);
+    return formatAssignmentItem(updatedRow);
+  } catch (error) {
+    handleAssignmentMutationErrors(error);
+  }
 }
 
 export async function removeClientAssignment({ clientId, assignmentId, actor, ipAddress, userAgent }) {
-  const existing = await prisma.clientAssignment.findUnique({
-    where: { id: assignmentId },
-    include: {
-      staffProfile: {
-        include: { user: { select: { id: true, email: true } } },
-      },
-    },
-  });
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        if (typeof tx.$queryRaw === 'function') {
+          await tx.$queryRaw`SELECT id FROM client_assignments WHERE id = ${assignmentId} FOR UPDATE`;
+        }
 
-  if (!existing || existing.clientId !== clientId) {
-    throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Client assignment not found');
+        const existing = await tx.clientAssignment.findUnique({
+          where: { id: assignmentId },
+          include: {
+            staffProfile: {
+              include: { user: { select: { id: true, email: true } } },
+            },
+          },
+        });
+
+        if (!existing || existing.clientId !== clientId) {
+          throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Client assignment not found');
+        }
+
+        if (!existing.isActive) {
+          return { removed: true, id: assignmentId };
+        }
+
+        await tx.clientAssignment.update({
+          where: { id: assignmentId },
+          data: {
+            isActive: false,
+            unassignedAt: new Date(),
+          },
+        });
+
+        await recordAuditEvent({
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: 'CLIENT_ASSIGNMENT_REMOVED',
+          entityType: 'ClientAssignment',
+          entityId: existing.id,
+          clientId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            staffProfileId: existing.staffProfileId,
+            staffEmail: existing.staffProfile?.user?.email || null,
+          },
+          tx,
+        });
+
+        return { removed: true, id: assignmentId };
+      },
+      { isolationLevel: 'Serializable' }
+    );
+
+    return result;
+  } catch (error) {
+    handleAssignmentMutationErrors(error);
   }
-
-  if (!existing.isActive) {
-    return { removed: true, id: assignmentId };
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.clientAssignment.update({
-      where: { id: assignmentId },
-      data: {
-        isActive: false,
-        unassignedAt: new Date(),
-      },
-    });
-
-    await recordAuditEvent({
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: 'CLIENT_ASSIGNMENT_REMOVED',
-      entityType: 'ClientAssignment',
-      entityId: existing.id,
-      clientId,
-      ipAddress,
-      userAgent,
-      metadata: {
-        staffProfileId: existing.staffProfileId,
-        staffEmail: existing.staffProfile?.user?.email || null,
-      },
-      tx,
-    });
-  });
-
-  return { removed: true, id: assignmentId };
 }

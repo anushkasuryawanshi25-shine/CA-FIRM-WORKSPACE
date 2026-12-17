@@ -671,6 +671,12 @@ export function validateAndPrepareTransition({
     updateData.cancelledAt = now;
   } else if (rule.requiresReopenEligibility) {
     updateData.cancelledAt = null;
+    if (reopenCheck?.willClearAssignedStaffId) {
+      updateData.assignedStaffId = null;
+    }
+    if (reopenCheck?.willClearReviewerAdminId) {
+      updateData.reviewerAdminId = null;
+    }
   }
 
   if (rule.setsFiledAt) {
@@ -730,6 +736,18 @@ export function validateAndPrepareTransition({
           reopenedFromStatus: 'CANCELLED',
           preservedFilingPeriodKey: existing.filingPeriodKey,
           reopenedAt: now.toISOString(),
+          ...(reopenCheck?.willClearAssignedStaffId
+            ? {
+                clearedAssignedStaffId: reopenCheck.willClearAssignedStaffId,
+                staffClearReason: reopenCheck.staffClearReason || null,
+              }
+            : {}),
+          ...(reopenCheck?.willClearReviewerAdminId
+            ? {
+                clearedReviewerAdminId: reopenCheck.willClearReviewerAdminId,
+                reviewerClearReason: reopenCheck.reviewerClearReason || null,
+              }
+            : {}),
         }
       : {}),
   };
@@ -753,7 +771,24 @@ export function validateAndPrepareTransition({
     ...(rule.setsFiledAt ? { filedAt: resolvedFiledAt.toISOString() } : {}),
     ...(rule.setsCompletedAt ? { completedAt: now.toISOString() } : {}),
     ...(rule.setsCancelled ? { cancelledAt: now.toISOString() } : {}),
-    ...(rule.requiresReopenEligibility ? { reopened: true, filingPeriodKey: existing.filingPeriodKey } : {}),
+    ...(rule.requiresReopenEligibility
+      ? {
+          reopened: true,
+          filingPeriodKey: existing.filingPeriodKey,
+          ...(reopenCheck?.willClearAssignedStaffId
+            ? {
+                clearedAssignedStaffId: reopenCheck.willClearAssignedStaffId,
+                staffClearReason: reopenCheck.staffClearReason || null,
+              }
+            : {}),
+          ...(reopenCheck?.willClearReviewerAdminId
+            ? {
+                clearedReviewerAdminId: reopenCheck.willClearReviewerAdminId,
+                reviewerClearReason: reopenCheck.reviewerClearReason || null,
+              }
+            : {}),
+        }
+      : {}),
   };
 
   return {

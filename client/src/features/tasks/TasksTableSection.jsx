@@ -25,6 +25,7 @@ export function TasksTableSection({
   role = 'ADMIN',
   basePath = '/admin/tasks',
   filingBasePath = '/admin/filings',
+  clientBasePath = filingBasePath.replace(/\/filings$/, '/clients'),
   hideClientColumn = false,
   hideFilingColumn = false,
   emptyTitle = 'No tasks match your filters',
@@ -39,7 +40,7 @@ export function TasksTableSection({
     return (
       <ErrorState
         title="Unable to load tasks"
-        message={error?.response?.data?.error?.message || error?.message || 'Unexpected error'}
+        message={error?.message || 'Unexpected error'}
         onRetry={onRetry}
       />
     );
@@ -98,9 +99,18 @@ export function TasksTableSection({
                   {!hideClientColumn && (
                     <TableCell className="px-2.5 py-2.5 align-top">
                       <div className="min-w-0 max-w-[165px]">
-                        <p className="font-medium text-navy break-words leading-snug">
-                          {task.client?.legalName || '—'}
-                        </p>
+                        {task.client?.id ? (
+                          <Link
+                            to={`${clientBasePath}/${task.client.id}`}
+                            className="font-medium text-navy hover:text-primary hover:underline break-words leading-snug block"
+                          >
+                            {task.client.legalName}
+                          </Link>
+                        ) : (
+                          <p className="font-medium text-navy break-words leading-snug">
+                            {task.client?.legalName || '—'}
+                          </p>
+                        )}
                         <p className="text-[11px] text-slate-500 tabular-nums">
                           {task.client?.clientCode || ''}
                         </p>

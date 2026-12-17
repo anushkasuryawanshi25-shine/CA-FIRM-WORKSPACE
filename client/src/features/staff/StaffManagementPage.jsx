@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Briefcase, Edit3, Search, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchStaffListRequest, updateStaffProfileRequest } from '@/api/staff.api';
+import { invalidateUserAndStaffQueries } from '@/api/invalidation';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -106,7 +107,7 @@ export function StaffManagementPage() {
       });
       toast.success(`Updated staff profile for ${editingStaff.user?.fullName}`);
       setEditingStaff(null);
-      await queryClient.invalidateQueries({ queryKey: ['staff'] });
+      await invalidateUserAndStaffQueries(queryClient);
     } catch (error) {
       toast.error(error?.message || 'Unable to update staff profile');
     } finally {

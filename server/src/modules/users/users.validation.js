@@ -77,7 +77,7 @@ export const updateUserStatusSchema = {
   params: userIdParamSchema.params,
   body: z
     .object({
-      status: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE']),
+      status: z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE', 'PENDING_ACTIVATION']),
       reason: optionalTrimmed(250),
     })
     .strict(),

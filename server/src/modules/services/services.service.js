@@ -1,8 +1,16 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 
-function handleServiceUniqueConstraint(error) {
+function handleServiceMutationError(error) {
+  if (isTransientMysqlLockError(error)) {
+    throw new AppError(
+      409,
+      'CONCURRENT_SERVICE_CONFLICT',
+      'Concurrent service update detected. Please retry your request.'
+    );
+  }
   if (error?.code !== 'P2002') {
     throw error;
   }
@@ -13,7 +21,13 @@ function handleServiceUniqueConstraint(error) {
   throw new AppError(409, 'DUPLICATE_SERVICE', 'Service identifier already exists');
 }
 
-function formatServiceSummary(row) {
+function formatServiceSummary(row, actorRole = 'ADMIN', scopedMetrics = null) {
+  const isStaff = actorRole === 'STAFF';
+  const activeCount =
+    scopedMetrics?.activeEnrollmentsMap?.get(row.id) ??
+    row._count?.clientServices ??
+    0;
+
   return {
     id: row.id,
     code: row.code,
@@ -26,8 +40,14 @@ function formatServiceSummary(row) {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     checklistTemplatesCount: row._count?.checklistTemplates ?? (Array.isArray(row.checklistTemplates) ? row.checklistTemplates.length : 0),
-    activeEnrollmentsCount: row._count?.clientServices ?? 0,
-    filingsCount: row._count?.filings ?? 0,
+    activeEnrollmentsCount: activeCount,
+    ...(!isStaff
+      ? {
+          totalEnrollmentsCount:
+            scopedMetrics?.totalEnrollmentsMap?.get(row.id) ?? row._count?.clientServices ?? 0,
+          filingsCount: row._count?.filings ?? 0,
+        }
+      : {}),
     ...(Array.isArray(row.checklistTemplates)
       ? {
           checklistTemplates: row.checklistTemplates.map((t) => ({
@@ -40,6 +60,65 @@ function formatServiceSummary(row) {
         }
       : {}),
   };
+}
+
+async function computeScopedServiceEnrollmentCounts({ serviceIds, actor }) {
+  const activeEnrollmentsMap = new Map();
+  const totalEnrollmentsMap = new Map();
+  if (!Array.isArray(serviceIds) || serviceIds.length === 0) {
+    return { activeEnrollmentsMap, totalEnrollmentsMap };
+  }
+  if (typeof prisma.clientService?.groupBy !== 'function') {
+    return { activeEnrollmentsMap: null, totalEnrollmentsMap: null };
+  }
+
+  const activeWhere = {
+    serviceId: { in: serviceIds },
+    status: 'ACTIVE',
+    ...(actor.role === 'STAFF'
+      ? {
+          client: {
+            status: { not: 'INACTIVE' },
+            assignments: {
+              some: {
+                isActive: true,
+                staffProfile: { userId: actor.id },
+              },
+            },
+          },
+        }
+      : {}),
+  };
+
+  const [activeGrouped, totalGrouped] = await Promise.all([
+    prisma.clientService.groupBy({
+      by: ['serviceId'],
+      where: activeWhere,
+      _count: { _all: true },
+    }),
+    actor.role === 'ADMIN'
+      ? prisma.clientService.groupBy({
+          by: ['serviceId'],
+          where: { serviceId: { in: serviceIds } },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  for (const sid of serviceIds) {
+    activeEnrollmentsMap.set(sid, 0);
+    if (actor.role === 'ADMIN') {
+      totalEnrollmentsMap.set(sid, 0);
+    }
+  }
+  for (const row of activeGrouped || []) {
+    activeEnrollmentsMap.set(row.serviceId, row._count?._all ?? 0);
+  }
+  for (const row of totalGrouped || []) {
+    totalEnrollmentsMap.set(row.serviceId, row._count?._all ?? 0);
+  }
+
+  return { activeEnrollmentsMap, totalEnrollmentsMap };
 }
 
 export async function listServices({
@@ -98,8 +177,7 @@ export async function listServices({
         _count: {
           select: {
             checklistTemplates: actor.role === 'STAFF' ? { where: { isActive: true } } : true,
-            clientServices: true,
-            filings: true,
+            ...(actor.role === 'ADMIN' ? { clientServices: true, filings: true } : {}),
           },
         },
       },
@@ -111,8 +189,13 @@ export async function listServices({
     actor.role === 'ADMIN' ? prisma.service.count({ where: { isActive: false } }) : Promise.resolve(0),
   ]);
 
+  const scopedMetrics = await computeScopedServiceEnrollmentCounts({
+    serviceIds: rows.map((r) => r.id),
+    actor,
+  });
+
   return {
-    services: rows.map(formatServiceSummary),
+    services: rows.map((row) => formatServiceSummary(row, actor.role, scopedMetrics)),
     counts:
       actor.role === 'ADMIN'
         ? { total: activeCount + inactiveCount, active: activeCount, inactive: inactiveCount }
@@ -144,22 +227,25 @@ export async function getServiceById({ serviceId, actor }) {
       _count: {
         select: {
           checklistTemplates: actor.role === 'STAFF' ? { where: { isActive: true } } : true,
-          clientServices: true,
-          filings: true,
+          ...(actor.role === 'ADMIN' ? { clientServices: true, filings: true } : {}),
         },
       },
     },
   });
 
-  if (!service) {
+  if (!service || (actor.role === 'STAFF' && !service.isActive)) {
+    if (actor.role === 'STAFF') {
+      throw new AppError(403, 'FORBIDDEN', 'Staff cannot access inactive or unavailable services');
+    }
     throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service not found');
   }
 
-  if (actor.role === 'STAFF' && !service.isActive) {
-    throw new AppError(403, 'FORBIDDEN', 'Staff cannot access inactive services');
-  }
+  const scopedMetrics = await computeScopedServiceEnrollmentCounts({
+    serviceIds: [service.id],
+    actor,
+  });
 
-  return formatServiceSummary(service);
+  return formatServiceSummary(service, actor.role, scopedMetrics);
 }
 
 export async function createService({ actor, payload, ipAddress, userAgent }) {
@@ -208,20 +294,13 @@ export async function createService({ actor, payload, ipAddress, userAgent }) {
       return service;
     });
 
-    return formatServiceSummary(created);
+    return formatServiceSummary(created, actor.role);
   } catch (error) {
-    handleServiceUniqueConstraint(error);
+    handleServiceMutationError(error);
   }
 }
 
 export async function updateService({ serviceId, actor, payload, ipAddress, userAgent }) {
-  const existing = await prisma.service.findUnique({
-    where: { id: serviceId },
-  });
-  if (!existing) {
-    throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service not found');
-  }
-
   const updateData = {};
   for (const field of ['code', 'name', 'category', 'description', 'defaultFrequency', 'requiresReceiptFile', 'isActive']) {
     if (payload[field] !== undefined) {
@@ -230,49 +309,72 @@ export async function updateService({ serviceId, actor, payload, ipAddress, user
   }
 
   try {
-    const updated = await prisma.$transaction(async (tx) => {
-      if (updateData.code && updateData.code !== existing.code) {
-        const duplicate = await tx.service.findFirst({
-          where: { code: updateData.code, id: { not: serviceId } },
-          select: { id: true },
-        });
-        if (duplicate) {
-          throw new AppError(409, 'DUPLICATE_SERVICE_CODE', 'A service with this code already exists');
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        let lockedRows;
+        if (typeof tx.$queryRaw === 'function') {
+          lockedRows = await tx.$queryRaw`SELECT id, code, isActive FROM services WHERE id = ${serviceId} FOR UPDATE`;
+        } else {
+          const found = await tx.service.findUnique({
+            where: { id: serviceId },
+            select: { id: true, code: true, isActive: true },
+          });
+          lockedRows = found ? [found] : [];
         }
-      }
+        const existing = Array.isArray(lockedRows) ? lockedRows[0] : null;
+        if (!existing) {
+          throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service not found');
+        }
+        existing.isActive = Boolean(existing.isActive);
 
-      const service = await tx.service.update({
-        where: { id: serviceId },
-        data: updateData,
-        include: {
-          _count: { select: { checklistTemplates: true, clientServices: true, filings: true } },
-        },
-      });
+        if (updateData.code && updateData.code !== existing.code) {
+          const duplicate = await tx.service.findUnique({
+            where: { code: updateData.code },
+            select: { id: true },
+          });
+          if (duplicate && duplicate.id !== serviceId) {
+            throw new AppError(409, 'DUPLICATE_SERVICE_CODE', 'A service with this code already exists');
+          }
+        }
 
-      const statusChanged =
-        updateData.isActive !== undefined && updateData.isActive !== existing.isActive;
+        const service = await tx.service.update({
+          where: { id: serviceId },
+          data: updateData,
+          include: {
+            _count: { select: { checklistTemplates: true, clientServices: true, filings: true } },
+          },
+        });
 
-      await recordAuditEvent({
-        actorUserId: actor.id,
-        actorRole: actor.role,
-        action: statusChanged ? 'SERVICE_STATUS_CHANGED' : 'SERVICE_UPDATED',
-        entityType: 'Service',
-        entityId: service.id,
-        ipAddress,
-        userAgent,
-        metadata: {
-          code: service.code,
-          updatedFields: Object.keys(updateData),
-          ...(statusChanged ? { previousIsActive: existing.isActive, newIsActive: service.isActive } : {}),
-        },
-        tx,
-      });
+        const statusChanged =
+          updateData.isActive !== undefined && updateData.isActive !== existing.isActive;
 
-      return service;
+        await recordAuditEvent({
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: statusChanged ? 'SERVICE_STATUS_CHANGED' : 'SERVICE_UPDATED',
+          entityType: 'Service',
+          entityId: service.id,
+          ipAddress,
+          userAgent,
+          metadata: {
+            code: service.code,
+            updatedFields: Object.keys(updateData),
+            ...(statusChanged ? { previousIsActive: existing.isActive, newIsActive: service.isActive } : {}),
+          },
+          tx,
+        });
+
+        return service;
+      },
+      { isolationLevel: 'Serializable' }
+    );
+
+    const scopedMetrics = await computeScopedServiceEnrollmentCounts({
+      serviceIds: [updated.id],
+      actor,
     });
-
-    return formatServiceSummary(updated);
+    return formatServiceSummary(updated, actor.role, scopedMetrics);
   } catch (error) {
-    handleServiceUniqueConstraint(error);
+    handleServiceMutationError(error);
   }
 }

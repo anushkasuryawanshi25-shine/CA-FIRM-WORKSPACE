@@ -27,9 +27,11 @@ import {
   updateClientStatusRequest,
 } from '@/api/clients.api';
 import { fetchStaffListRequest } from '@/api/staff.api';
+import { invalidateClientQueries } from '@/api/invalidation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ClientEnrolledServicesSection } from '@/features/clientServices/ClientEnrolledServicesSection';
 import { ClientFilingsSection } from '@/features/filings/ClientFilingsSection';
+import { ClientTasksSection } from '@/features/tasks/ClientTasksSection';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -117,10 +119,7 @@ export function ClientDetailsPage() {
   const client = clientQuery.data;
 
   const refreshClientQueries = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['client', clientId] });
-    await queryClient.invalidateQueries({ queryKey: ['clients'] });
-    await queryClient.invalidateQueries({ queryKey: ['staff'] });
-    await queryClient.invalidateQueries({ queryKey: ['client-eligible-users', clientId] });
+    await invalidateClientQueries(queryClient, { clientId });
   };
 
   const handleSaveClientEdit = async (payload) => {
@@ -591,6 +590,12 @@ export function ClientDetailsPage() {
       <ClientFilingsSection
         client={client}
         basePath={isAdmin ? '/admin' : '/staff'}
+      />
+
+      {/* Internal Client Tasks Section (Phase 3B Batch 4/5) */}
+      <ClientTasksSection
+        client={client}
+        role={isAdmin ? 'ADMIN' : 'STAFF'}
       />
 
       {/* Admin-only Recent Activity Audit History */}

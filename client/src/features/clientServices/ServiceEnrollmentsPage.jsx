@@ -19,6 +19,7 @@ import {
   updateClientServiceRequest,
   updateClientServiceStatusRequest,
 } from '@/api/clientServices.api';
+import { invalidateEnrollmentQueries } from '@/api/invalidation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -120,8 +121,7 @@ export function ServiceEnrollmentsPage() {
   const pagination = data?.pagination || { page: 1, limit: 15, total: 0, totalPages: 1 };
 
   const invalidateAll = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['service-enrollments', serviceId] });
-    await queryClient.invalidateQueries({ queryKey: ['client-enrollments'] });
+    await invalidateEnrollmentQueries(queryClient, { serviceId });
   };
 
   const handleSaveEdit = async (payload) => {

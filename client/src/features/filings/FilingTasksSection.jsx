@@ -215,7 +215,13 @@ export function FilingTasksSection({ filing, role = 'ADMIN', actorScope }) {
         role={role}
         fixedFiling={filing}
         fixedClient={filing.client}
-        onSubmitTask={(payload) => createMutation.mutateAsync(payload)}
+        onSubmitTask={async (payload) => {
+          try {
+            await createMutation.mutateAsync(payload);
+          } catch {
+            // Surface serverError in TaskFormDialog cleanly
+          }
+        }}
         submitting={createMutation.isPending}
         serverError={createMutation.error}
       />

@@ -10,7 +10,7 @@
 ---
 
 ## 2. Schema Entities, Columns, Constraints & Indexes
-*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3**, **models 13–14 (`filings`, `filing_status_history`) in Section 2.4**, **`tasks` (model 21) and `audit_logs` (model 24) in Section 2.6** — **17 models total** — are active through **Phase 3B Batch 4**; the remaining **8 models** (`filing_acknowledgements`, Section **2.5**, and `comments`/`notifications`) are **schema-ready in MySQL and reserved for Phases 4–6**.)*
+*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3**, **models 13–14 (`filings`, `filing_status_history`) in Section 2.4**, **`tasks` (model 21) and `audit_logs` (model 24) in Section 2.6** — **17 models total** — are active through **Phase 3B Complete (Batches 1–5)**; the remaining **8 models** (`filing_acknowledgements`, Section **2.5**, and `comments`/`notifications`) are **schema-ready in MySQL and reserved for Phases 4–6**.)*
 
 ### 2.1 Identity, Sessions & Onboarding
 1. **`users`** (`User`)
@@ -113,7 +113,7 @@
    4. `20261216004000_add_client_contact_onboarding_fields` — `Client.contactPerson`, `Client.onboardingDate`, and `(entityType, status)` index.
    5. `20261217000000_add_client_service_status_and_checklist` — `ClientServiceStatus` enum, `client_services.status`, nullable `client_services.checklistTemplateId` (`ON DELETE SET NULL`), supporting indexes, and safe `CASE` backfill keeping existing `isActive = false` rows out of `ACTIVE`.
    6. `20261217150000_add_filing_checklist_notes_and_strict_enrollment` — Adds nullable `filings.checklistTemplateId` (`CHAR(36)`, FK → `checklist_templates.id` `ON DELETE SET NULL`) and `filings.notes` (`TEXT`), changes `filings.clientServiceId` to `NOT NULL` with `filings_clientServiceId_fkey` `ON DELETE RESTRICT`, and adds indexes `(serviceId, status)`, `(clientServiceId, status)`, `(checklistTemplateId)`, and `(filingPeriodKey)`.
-   *(Batch 4 introduced **no new migration** — it activates the existing `tasks` table cleanly atop migration 6.)*
+   *(Batches 4 and 5 introduced **no new migrations** — Batch 5 hardened deterministic top-down `Serializable` row-locking (`Client -> Service -> ChecklistTemplate -> ClientService -> sorted Users -> sorted StaffProfiles -> ClientAssignments -> Filing -> Task`) and `P2034` / MySQL `1213`/`1205` lock conflict handling (`server/src/utils/prismaErrors.js`) atop migration 6, preserving `6/6` applied migrations cleanly across both `ca_firm_workspace` and `ca_firm_workspace_test`.)*
 
 ---
 

@@ -21,6 +21,9 @@ export async function assertClientAccess({ clientId, actor, allowInactiveClient 
   });
 
   if (!client) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You are not authorized to access this client profile');
+    }
     throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
   }
 

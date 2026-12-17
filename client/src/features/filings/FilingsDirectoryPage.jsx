@@ -94,7 +94,8 @@ export function FilingsDirectoryPage() {
 
   const servicesQuery = useQuery({
     queryKey: ['filings-filter-services', actorScope],
-    queryFn: ({ signal }) => fetchServicesRequest({ limit: 100, isActive: 'ALL', sortBy: 'code', sortOrder: 'asc' }, { signal }),
+    queryFn: ({ signal }) =>
+      fetchServicesRequest({ limit: 100, isActive: isAdmin ? 'ALL' : 'true', sortBy: 'code', sortOrder: 'asc' }, { signal }),
   });
 
   const clientEnrollmentsQuery = useQuery({

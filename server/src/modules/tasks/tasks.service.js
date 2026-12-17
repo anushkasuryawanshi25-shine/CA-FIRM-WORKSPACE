@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { assertClientAccess } from '../clients/clients.access.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { getTodayUtcMidnight } from '../filings/filings.period.js';
@@ -23,9 +24,7 @@ function addUtcDays(date, days) {
 }
 
 function handleTaskMutationErrors(error) {
-  const rawMsg = String(error?.meta?.message || error?.message || '');
-  const isRawDeadlock = error?.code === 'P2010' && /\b(1213|1205)\b|Deadlock|Lock wait timeout/i.test(rawMsg);
-  if (error?.code === 'P2034' || isRawDeadlock) {
+  if (isTransientMysqlLockError(error)) {
     throw new AppError(
       409,
       'CONCURRENT_TASK_CONFLICT',
@@ -39,9 +38,9 @@ function handleTaskMutationErrors(error) {
 }
 
 // Strict top-down lock hierarchy aligned with Batch 3 filings.service.js and Batch 2 clients.service.js:
-// Client (L1, FOR SHARE) -> StaffProfile / User (L5, FOR SHARE) -> ClientAssignment (FOR SHARE) -> Filing (L6, FOR SHARE) -> Task (L7, FOR UPDATE)
+// Client (L1, FOR SHARE) -> Users (sorted L5a, FOR SHARE) -> StaffProfiles (sorted L5b, FOR SHARE) -> ClientAssignments (sorted L5c, FOR SHARE) -> Filing (L6, FOR SHARE) -> Task (L7, FOR UPDATE)
 
-async function lockClientRow(tx, clientId) {
+async function lockClientRow(tx, clientId, { forbiddenOnMissing = false } = {}) {
   let rows;
   if (typeof tx.$queryRaw === 'function') {
     rows = await tx.$queryRaw`SELECT id, status, clientCode, legalName FROM clients WHERE id = ${clientId} FOR SHARE`;
@@ -54,6 +53,9 @@ async function lockClientRow(tx, clientId) {
   }
   const client = Array.isArray(rows) ? rows[0] : null;
   if (!client) {
+    if (forbiddenOnMissing) {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this client');
+    }
     throw new AppError(404, 'CLIENT_NOT_FOUND', 'Client profile not found');
   }
   return client;
@@ -175,13 +177,45 @@ async function verifyActiveStaffActorInTx(tx, { actorId, clientId }) {
   return { actorUser, staffProfile, assignment };
 }
 
-async function validateAndLockTargetAssignee(tx, { clientId, staffProfileId }) {
-  const staff = await lockStaffProfileById(tx, staffProfileId);
+async function lockUsersOrdered(tx, userIds) {
+  const uniqueSortedIds = [...new Set((userIds || []).filter(Boolean))].sort();
+  const map = new Map();
+  for (const id of uniqueSortedIds) {
+    map.set(id, await lockUserStatusRow(tx, id));
+  }
+  return map;
+}
+
+async function lockStaffProfilesOrdered(tx, staffProfileIds) {
+  const uniqueSortedIds = [...new Set((staffProfileIds || []).filter(Boolean))].sort();
+  const map = new Map();
+  for (const id of uniqueSortedIds) {
+    map.set(id, await lockStaffProfileById(tx, id));
+  }
+  return map;
+}
+
+async function validateAndLockTargetAssignee(
+  tx,
+  { clientId, staffProfileId, lockedUsers = null, lockedStaffProfiles = null, preExpectedUserId = undefined }
+) {
+  const staff =
+    lockedStaffProfiles !== null
+      ? lockedStaffProfiles.get(staffProfileId) || null
+      : await lockStaffProfileById(tx, staffProfileId);
   if (!staff) {
     throw new AppError(404, 'STAFF_NOT_FOUND', 'Selected staff profile was not found');
   }
+  if (preExpectedUserId && staff.userId !== preExpectedUserId) {
+    throw new AppError(
+      409,
+      'CONCURRENT_TASK_CONFLICT',
+      'Selected staff profile changed concurrently. Please retry.'
+    );
+  }
 
-  const staffUser = await lockUserStatusRow(tx, staff.userId);
+  const staffUser =
+    lockedUsers !== null ? lockedUsers.get(staff.userId) || null : await lockUserStatusRow(tx, staff.userId);
   if (!staffUser || staffUser.role !== 'STAFF' || staffUser.status !== 'ACTIVE') {
     throw new AppError(
       409,
@@ -205,13 +239,20 @@ async function validateAndLockTargetAssignee(tx, { clientId, staffProfileId }) {
   return { staff, staffUser, assignment };
 }
 
-async function checkRetainedAssigneeInTx(tx, { clientId, assignedToId }) {
+async function checkRetainedAssigneeInTx(
+  tx,
+  { clientId, assignedToId, lockedUsers = null, lockedStaffProfiles = null }
+) {
   if (!assignedToId) return { valid: true };
-  const staff = await lockStaffProfileById(tx, assignedToId);
+  const staff =
+    lockedStaffProfiles !== null
+      ? lockedStaffProfiles.get(assignedToId) || null
+      : await lockStaffProfileById(tx, assignedToId);
   if (!staff) {
     return { valid: false, code: 'STAFF_NOT_FOUND' };
   }
-  const staffUser = await lockUserStatusRow(tx, staff.userId);
+  const staffUser =
+    lockedUsers !== null ? lockedUsers.get(staff.userId) || null : await lockUserStatusRow(tx, staff.userId);
   if (!staffUser || staffUser.role !== 'STAFF' || staffUser.status !== 'ACTIVE') {
     return { valid: false, code: 'STAFF_ACCOUNT_NOT_ACTIVE' };
   }
@@ -362,6 +403,9 @@ export async function createTask({ actor, payload, ipAddress, userAgent }) {
       select: { id: true, clientId: true, status: true },
     });
     if (!preFiling) {
+      if (actor.role !== 'ADMIN') {
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this filing');
+      }
       throw new AppError(404, 'FILING_NOT_FOUND', 'Parent compliance filing was not found');
     }
     if (targetClientId && targetClientId !== preFiling.clientId) {
@@ -378,15 +422,28 @@ export async function createTask({ actor, payload, ipAddress, userAgent }) {
     throw new AppError(400, 'VALIDATION_ERROR', 'A valid client or parent filing is required');
   }
 
-  if (actor.role === 'STAFF' && payload.assignedToId !== undefined && payload.assignedToId !== null) {
-    // Allow omitting assignedToId (defaults to self); reject explicit third-party assignment check inside tx if mismatched
-  }
+  const preTargetStaff =
+    payload.assignedToId !== undefined && payload.assignedToId !== null
+      ? await prisma.staffProfile.findUnique({
+          where: { id: payload.assignedToId },
+          select: { id: true, userId: true },
+        })
+      : null;
+  const actorStaffPre =
+    actor.role === 'STAFF'
+      ? await prisma.staffProfile.findUnique({
+          where: { userId: actor.id },
+          select: { id: true },
+        })
+      : null;
 
   try {
     const created = await prisma.$transaction(
       async (tx) => {
-        // Strict lock hierarchy matching Batch 3: Client (L1) -> StaffProfile/User (L5) -> ClientAssignment -> Filing (L6) -> Task (L7)
-        const client = await lockClientRow(tx, targetClientId);
+        // Strict lock hierarchy: Client (L1) -> Users (sorted L5a) -> StaffProfiles (sorted L5b) -> ClientAssignment (L5c) -> Filing (L6) -> Task (L7)
+        const client = await lockClientRow(tx, targetClientId, {
+          forbiddenOnMissing: actor.role !== 'ADMIN',
+        });
 
         if (client.status === 'INACTIVE') {
           throw new AppError(
@@ -396,15 +453,33 @@ export async function createTask({ actor, payload, ipAddress, userAgent }) {
           );
         }
 
+        const lockedUsers = await lockUsersOrdered(tx, [actor.id, preTargetStaff?.userId]);
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(tx, [
+          actorStaffPre?.id,
+          payload.assignedToId,
+        ]);
+
         let actorStaffProfile = null;
         let resolvedAssignedToId = null;
 
         if (actor.role === 'STAFF') {
-          const verified = await verifyActiveStaffActorInTx(tx, {
-            actorId: actor.id,
+          const actorUser = lockedUsers.get(actor.id);
+          if (!actorUser || actorUser.status !== 'ACTIVE' || actorUser.role !== 'STAFF') {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Account is not active');
+          }
+          actorStaffProfile =
+            (actorStaffPre ? lockedStaffProfiles.get(actorStaffPre.id) : null) ||
+            (await lockStaffProfileByUserId(tx, actor.id));
+          if (!actorStaffProfile) {
+            throw new AppError(403, 'FORBIDDEN', 'Staff profile is required for task operations');
+          }
+          const assignment = await lockActiveClientAssignment(tx, {
             clientId: client.id,
+            staffProfileId: actorStaffProfile.id,
           });
-          actorStaffProfile = verified.staffProfile;
+          if (!assignment) {
+            throw new AppError(403, 'FORBIDDEN', 'You do not have an active assignment for this client');
+          }
 
           if (payload.assignedToId !== undefined && payload.assignedToId !== actorStaffProfile.id) {
             throw new AppError(
@@ -415,7 +490,7 @@ export async function createTask({ actor, payload, ipAddress, userAgent }) {
           }
           resolvedAssignedToId = actorStaffProfile.id;
         } else {
-          const adminUser = await lockUserStatusRow(tx, actor.id);
+          const adminUser = lockedUsers.get(actor.id);
           if (!adminUser || adminUser.status !== 'ACTIVE' || adminUser.role !== 'ADMIN') {
             throw new AppError(403, 'ACCOUNT_INACTIVE', 'Admin account is not active');
           }
@@ -423,6 +498,9 @@ export async function createTask({ actor, payload, ipAddress, userAgent }) {
             const validated = await validateAndLockTargetAssignee(tx, {
               clientId: client.id,
               staffProfileId: payload.assignedToId,
+              lockedUsers,
+              lockedStaffProfiles,
+              preExpectedUserId: preTargetStaff?.userId,
             });
             resolvedAssignedToId = validated.staff.id;
           }
@@ -574,6 +652,9 @@ export async function listTasks({
       },
     });
     if (!filing) {
+      if (actor.role !== 'ADMIN') {
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this filing');
+      }
       throw new AppError(404, 'FILING_NOT_FOUND', 'Compliance filing record was not found');
     }
     if (clientId && clientId !== filing.clientId) {
@@ -792,6 +873,9 @@ export async function getTaskById({ taskId, actor }) {
   });
 
   if (!task) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this task');
+    }
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task record was not found');
   }
 
@@ -850,6 +934,9 @@ export async function getTaskHistory({ taskId, actor }) {
   });
 
   if (!task) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this task');
+    }
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task record was not found');
   }
 
@@ -894,30 +981,82 @@ export async function updateTaskMetadata({ taskId, actor, payload, ipAddress, us
 
   const preTask = await prisma.task.findUnique({
     where: { id: taskId },
-    select: { id: true, clientId: true, filingId: true, assignedToId: true },
+    select: {
+      id: true,
+      clientId: true,
+      filingId: true,
+      assignedToId: true,
+    },
   });
   if (!preTask) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to modify this task');
+    }
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task record was not found');
   }
+
+  const preAssignedStaff = preTask.assignedToId
+    ? await prisma.staffProfile.findUnique({
+        where: { id: preTask.assignedToId },
+        select: { id: true, userId: true },
+      })
+    : null;
+  const preTargetStaff =
+    payload.assignedToId !== undefined && payload.assignedToId !== null
+      ? await prisma.staffProfile.findUnique({
+          where: { id: payload.assignedToId },
+          select: { id: true, userId: true },
+        })
+      : null;
+  const actorStaffPre =
+    actor.role === 'STAFF'
+      ? await prisma.staffProfile.findUnique({
+          where: { userId: actor.id },
+          select: { id: true },
+        })
+      : null;
 
   try {
     const updated = await prisma.$transaction(
       async (tx) => {
-        // Strict lock hierarchy: Client (L1) -> StaffProfile/User (L5) -> ClientAssignment -> Filing (L6) -> Task (L7)
+        // Strict lock hierarchy: Client (L1) -> Users (sorted L5a) -> StaffProfiles (sorted L5b) -> ClientAssignment (L5c) -> Filing (L6) -> Task (L7)
         const client = await lockClientRow(tx, preTask.clientId);
+
+        const lockedUsers = await lockUsersOrdered(tx, [
+          actor.id,
+          preAssignedStaff?.userId,
+          preTargetStaff?.userId,
+        ]);
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(tx, [
+          actorStaffPre?.id,
+          preTask.assignedToId,
+          payload.assignedToId,
+        ]);
 
         let actorStaffProfile = null;
         if (actor.role === 'STAFF') {
           if (client.status === 'INACTIVE') {
             throw new AppError(403, 'CLIENT_INACTIVE', 'Staff cannot edit tasks for an inactive client');
           }
-          const verified = await verifyActiveStaffActorInTx(tx, {
-            actorId: actor.id,
+          const actorUser = lockedUsers.get(actor.id);
+          if (!actorUser || actorUser.status !== 'ACTIVE' || actorUser.role !== 'STAFF') {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Account is not active');
+          }
+          actorStaffProfile =
+            (actorStaffPre ? lockedStaffProfiles.get(actorStaffPre.id) : null) ||
+            (await lockStaffProfileByUserId(tx, actor.id));
+          if (!actorStaffProfile) {
+            throw new AppError(403, 'FORBIDDEN', 'Staff profile is required for task operations');
+          }
+          const assignment = await lockActiveClientAssignment(tx, {
             clientId: client.id,
+            staffProfileId: actorStaffProfile.id,
           });
-          actorStaffProfile = verified.staffProfile;
+          if (!assignment) {
+            throw new AppError(403, 'FORBIDDEN', 'You do not have an active assignment for this client');
+          }
         } else {
-          const adminUser = await lockUserStatusRow(tx, actor.id);
+          const adminUser = lockedUsers.get(actor.id);
           if (!adminUser || adminUser.status !== 'ACTIVE' || adminUser.role !== 'ADMIN') {
             throw new AppError(403, 'ACCOUNT_INACTIVE', 'Admin account is not active');
           }
@@ -925,6 +1064,9 @@ export async function updateTaskMetadata({ taskId, actor, payload, ipAddress, us
             await validateAndLockTargetAssignee(tx, {
               clientId: client.id,
               staffProfileId: payload.assignedToId,
+              lockedUsers,
+              lockedStaffProfiles,
+              preExpectedUserId: preTargetStaff?.userId,
             });
           }
         }
@@ -934,7 +1076,8 @@ export async function updateTaskMetadata({ taskId, actor, payload, ipAddress, us
 
         if (
           existing.clientId !== preTask.clientId ||
-          (existing.filingId || null) !== (preTask.filingId || null)
+          (existing.filingId || null) !== (preTask.filingId || null) ||
+          (existing.assignedToId || null) !== (preTask.assignedToId || null)
         ) {
           throw new AppError(
             409,
@@ -1091,30 +1234,73 @@ export async function transitionTask({ taskId, actor, payload, ipAddress, userAg
 
   const preTask = await prisma.task.findUnique({
     where: { id: taskId },
-    select: { id: true, clientId: true, filingId: true, assignedToId: true },
+    select: {
+      id: true,
+      clientId: true,
+      filingId: true,
+      assignedToId: true,
+    },
   });
   if (!preTask) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this task');
+    }
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task record was not found');
   }
+
+  const preAssignedStaff = preTask.assignedToId
+    ? await prisma.staffProfile.findUnique({
+        where: { id: preTask.assignedToId },
+        select: { id: true, userId: true },
+      })
+    : null;
+  const actorStaffPre =
+    actor.role === 'STAFF'
+      ? await prisma.staffProfile.findUnique({
+          where: { userId: actor.id },
+          select: { id: true },
+        })
+      : null;
 
   try {
     const result = await prisma.$transaction(
       async (tx) => {
-        // Strict lock hierarchy: Client (L1) -> StaffProfile/User (L5) -> ClientAssignment -> Filing (L6) -> Task (L7)
+        // Strict lock hierarchy: Client (L1) -> Users (sorted L5a) -> StaffProfiles (sorted L5b) -> ClientAssignment (sorted L5c) -> Filing (L6) -> Task (L7)
         const client = await lockClientRow(tx, preTask.clientId);
+
+        const lockedUsers = await lockUsersOrdered(tx, [
+          actor.id,
+          preAssignedStaff?.userId,
+        ]);
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(tx, [
+          actorStaffPre?.id,
+          preTask.assignedToId,
+        ]);
 
         let actorStaffProfile = null;
         if (actor.role === 'STAFF') {
           if (client.status === 'INACTIVE') {
             throw new AppError(403, 'CLIENT_INACTIVE', 'Staff cannot transition tasks for an inactive client');
           }
-          const verified = await verifyActiveStaffActorInTx(tx, {
-            actorId: actor.id,
+          const actorUser = lockedUsers.get(actor.id);
+          if (!actorUser || actorUser.status !== 'ACTIVE' || actorUser.role !== 'STAFF') {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Account is not active');
+          }
+          actorStaffProfile =
+            (actorStaffPre ? lockedStaffProfiles.get(actorStaffPre.id) : null) ||
+            (await lockStaffProfileByUserId(tx, actor.id));
+          if (!actorStaffProfile) {
+            throw new AppError(403, 'FORBIDDEN', 'Staff profile is required for task operations');
+          }
+          const assignment = await lockActiveClientAssignment(tx, {
             clientId: client.id,
+            staffProfileId: actorStaffProfile.id,
           });
-          actorStaffProfile = verified.staffProfile;
+          if (!assignment) {
+            throw new AppError(403, 'FORBIDDEN', 'You do not have an active assignment for this client');
+          }
         } else {
-          const adminUser = await lockUserStatusRow(tx, actor.id);
+          const adminUser = lockedUsers.get(actor.id);
           if (!adminUser || adminUser.status !== 'ACTIVE' || adminUser.role !== 'ADMIN') {
             throw new AppError(403, 'ACCOUNT_INACTIVE', 'Admin account is not active');
           }
@@ -1126,6 +1312,8 @@ export async function transitionTask({ taskId, actor, payload, ipAddress, userAg
           const check = await checkRetainedAssigneeInTx(tx, {
             clientId: client.id,
             assignedToId: preTask.assignedToId,
+            lockedUsers,
+            lockedStaffProfiles,
           });
           retainedAssigneeValid = check.valid;
         }

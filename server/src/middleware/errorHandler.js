@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
+import { isTransientMysqlLockError } from '../utils/prismaErrors.js';
 
 export function notFoundHandler(req, _res, next) {
   next(new AppError(404, 'ROUTE_NOT_FOUND', `Cannot ${req.method} ${req.originalUrl}`));
@@ -61,7 +62,7 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
-  if (err?.code === 'P2034') {
+  if (isTransientMysqlLockError(err)) {
     return res.status(409).json({
       success: false,
       error: {

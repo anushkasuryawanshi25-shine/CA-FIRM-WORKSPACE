@@ -31,6 +31,7 @@ import { FilingStatusTimeline } from './FilingStatusTimeline';
 import { EditFilingMetadataDialog } from './EditFilingMetadataDialog';
 import { FilingTransitionDialog } from './FilingTransitionDialog';
 import { FilingTasksSection } from './FilingTasksSection';
+import { FilingTaskAdvisory } from './FilingTaskAdvisory';
 import {
   formatFilingStatusLabel,
   formatUtcDateDDMMMYYYY,
@@ -103,6 +104,16 @@ export function FilingDetailsPage() {
     try {
       const res = await transitionFilingRequest(filing.id, payload);
       toast.success(`Filing transitioned to ${formatFilingStatusLabel(res.filing.status)}`);
+      const clearedStaff = res.historyEntry?.metadata?.clearedAssignedStaffId;
+      const clearedReviewer = res.historyEntry?.metadata?.clearedReviewerAdminId;
+      if (clearedStaff || clearedReviewer) {
+        const parts = [];
+        if (clearedStaff) parts.push('ineligible assigned staff');
+        if (clearedReviewer) parts.push('ineligible reviewer Admin');
+        toast.warning(
+          `Filing reopened, and retained ${parts.join(' and ')} ${parts.length > 1 ? 'were' : 'was'} automatically cleared. Please reassign before advancing workflow.`
+        );
+      }
       setActiveTransition(null);
       await Promise.all([
         invalidateFilingQueries(queryClient, {
@@ -360,6 +371,8 @@ export function FilingDetailsPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
+            <FilingTaskAdvisory filingId={filing.id} actorScope={actorScope} variant="detail" />
+
             {availableTransitions.length === 0 ? (
               <p className="rounded-md border border-dashed border-line p-3 text-xs text-slate-500">
                 {filing.status === 'COMPLETED'

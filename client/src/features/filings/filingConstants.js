@@ -332,11 +332,11 @@ export function getMetadataEditCapabilities(
 export const CONFIRMATION_CONTROL_COPY = {
   confirmDocumentReadiness: {
     label: 'I manually confirm that all required client documents have been received and reviewed offline.',
-    note: 'Manual workflow confirmation only. Batch 3 does not upload or verify client documents automatically.',
+    note: 'Manual workflow confirmation only. Automated document upload and verification are planned for Phase 4.',
   },
   confirmPreparationComplete: {
     label: 'I manually confirm that return preparation and working checks are complete for CA review.',
-    note: 'Manual preparation confirmation only. Automated task checklist validation is deferred to Batch 4.',
+    note: 'Manual preparation confirmation only. Linked filing tasks remain tracked independently without blocking transitions.',
   },
   confirmExternalSubmission: {
     label: 'I manually confirm that this filing has been submitted on the external statutory portal outside this application.',

@@ -20,6 +20,7 @@ import {
   updateClientServiceRequest,
   updateClientServiceStatusRequest,
 } from '@/api/clientServices.api';
+import { invalidateEnrollmentQueries as invalidateEnrollmentCaches } from '@/api/invalidation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -124,10 +125,7 @@ export function ClientEnrolledServicesSection({ client, isAdmin, basePath = '/ad
   };
 
   const invalidateEnrollmentQueries = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['client-enrollments', client.id] });
-    await queryClient.invalidateQueries({ queryKey: ['service-enrollments'] });
-    await queryClient.invalidateQueries({ queryKey: ['client', client.id] });
-    await queryClient.invalidateQueries({ queryKey: ['services'] });
+    await invalidateEnrollmentCaches(queryClient, { clientId: client.id });
   };
 
   const handleSaveEnrollment = async (payload) => {

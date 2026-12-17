@@ -1,14 +1,34 @@
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { generateRandomToken, sha256Hex } from '../../utils/tokens.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { revokeUserSessions } from '../auth/auth.service.js';
 import { deliverActivationInvitation } from '../notifications/delivery.service.js';
 
+function handleUserMutationErrors(error) {
+  if (isTransientMysqlLockError(error)) {
+    throw new AppError(
+      409,
+      'CONCURRENT_USER_CONFLICT',
+      'Concurrent user account modification detected. Please retry your request.'
+    );
+  }
+  if (error?.code === 'P2002') {
+    const target = Array.isArray(error?.meta?.target) ? error.meta.target.join(',') : String(error?.meta?.target || '');
+    if (target.includes('employeeCode')) {
+      throw new AppError(409, 'EMPLOYEE_CODE_EXISTS', 'This employee code is already assigned to another staff member');
+    }
+    throw new AppError(409, 'EMAIL_EXISTS', 'An account with this email address already exists');
+  }
+  throw error;
+}
+
 const USER_LIST_SELECT = {
   id: true,
   email: true,
+  passwordHash: true,
   fullName: true,
   phone: true,
   role: true,
@@ -40,6 +60,7 @@ function formatUserRecord(user, latestPendingToken = null) {
     phone: user.phone || null,
     role: user.role,
     status: user.status,
+    hasPassword: Boolean(user.passwordHash),
     lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
@@ -316,66 +337,94 @@ export async function updateUserDetails({ targetUserId, input, actorUserId, acto
     throw new AppError(400, 'VALIDATION_ERROR', 'Staff profile fields can only be updated on STAFF accounts');
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    if (existing.role === 'STAFF' && input.employeeCode && input.employeeCode !== existing.staffProfile?.employeeCode) {
-      const conflict = await tx.staffProfile.findUnique({
-        where: { employeeCode: input.employeeCode },
-        select: { id: true },
-      });
-      if (conflict) {
-        throw new AppError(409, 'EMPLOYEE_CODE_EXISTS', 'This employee code is already assigned to another staff member');
-      }
-    }
+  try {
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        let lockedUserRows;
+        if (typeof tx.$queryRaw === 'function') {
+          lockedUserRows = await tx.$queryRaw`SELECT id, role, status FROM users WHERE id = ${targetUserId} FOR UPDATE`;
+        } else {
+          const found = await tx.user.findUnique({ where: { id: targetUserId }, select: { id: true, role: true, status: true } });
+          lockedUserRows = found ? [found] : [];
+        }
+        const lockedUser = Array.isArray(lockedUserRows) ? lockedUserRows[0] : null;
+        if (!lockedUser) {
+          throw new AppError(404, 'USER_NOT_FOUND', 'User account not found');
+        }
+        if (lockedUser.role === 'ADMIN') {
+          throw new AppError(403, 'PROTECTED_ADMIN_ACCOUNT', 'Protected Admin account cannot be modified here');
+        }
 
-    const userData = {};
-    if (input.fullName !== undefined) userData.fullName = input.fullName.trim();
-    if (input.phone !== undefined) userData.phone = input.phone;
+        if (lockedUser.role === 'STAFF' && existing.staffProfile) {
+          if (typeof tx.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id FROM staff_profiles WHERE userId = ${targetUserId} FOR UPDATE`;
+          }
+        }
 
-    if (Object.keys(userData).length > 0) {
-      await tx.user.update({
-        where: { id: targetUserId },
-        data: userData,
-      });
-    }
+        if (lockedUser.role === 'STAFF' && input.employeeCode && input.employeeCode !== existing.staffProfile?.employeeCode) {
+          const conflict = await tx.staffProfile.findUnique({
+            where: { employeeCode: input.employeeCode },
+            select: { id: true },
+          });
+          if (conflict && conflict.id !== existing.staffProfile?.id) {
+            throw new AppError(409, 'EMPLOYEE_CODE_EXISTS', 'This employee code is already assigned to another staff member');
+          }
+        }
 
-    if (existing.role === 'STAFF') {
-      const staffData = {};
-      if (input.designation !== undefined) staffData.designation = input.designation.trim();
-      if (input.department !== undefined) staffData.department = input.department;
-      if (input.employeeCode !== undefined) staffData.employeeCode = input.employeeCode;
-      if (input.isAvailable !== undefined) staffData.isAvailable = input.isAvailable;
+        const userData = {};
+        if (input.fullName !== undefined) userData.fullName = input.fullName.trim();
+        if (input.phone !== undefined) userData.phone = input.phone;
 
-      if (Object.keys(staffData).length > 0 && existing.staffProfile) {
-        await tx.staffProfile.update({
-          where: { id: existing.staffProfile.id },
-          data: staffData,
+        if (Object.keys(userData).length > 0) {
+          await tx.user.update({
+            where: { id: targetUserId },
+            data: userData,
+          });
+        }
+
+        if (lockedUser.role === 'STAFF') {
+          const staffData = {};
+          if (input.designation !== undefined) staffData.designation = input.designation.trim();
+          if (input.department !== undefined) staffData.department = input.department;
+          if (input.employeeCode !== undefined) staffData.employeeCode = input.employeeCode;
+          if (input.isAvailable !== undefined) staffData.isAvailable = input.isAvailable;
+
+          if (Object.keys(staffData).length > 0 && existing.staffProfile) {
+            await tx.staffProfile.update({
+              where: { id: existing.staffProfile.id },
+              data: staffData,
+            });
+          }
+        }
+
+        await recordAuditEvent({
+          actorUserId,
+          actorRole,
+          action: 'USER_UPDATED',
+          entityType: 'User',
+          entityId: targetUserId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            updatedFields: Object.keys(input),
+          },
+          tx,
         });
-      }
-    }
 
-    await recordAuditEvent({
-      actorUserId,
-      actorRole,
-      action: 'USER_UPDATED',
-      entityType: 'User',
-      entityId: targetUserId,
-      ipAddress,
-      userAgent,
-      metadata: {
-        updatedFields: Object.keys(input),
+        return tx.user.findUnique({
+          where: { id: targetUserId },
+          select: USER_LIST_SELECT,
+        });
       },
-      tx,
-    });
+      { isolationLevel: 'Serializable' }
+    );
 
-    return tx.user.findUnique({
-      where: { id: targetUserId },
-      select: USER_LIST_SELECT,
-    });
-  });
-
-  return {
-    user: formatUserRecord(updated),
-  };
+    return {
+      user: formatUserRecord(updated),
+    };
+  } catch (error) {
+    handleUserMutationErrors(error);
+  }
 }
 
 export async function updateUserAccountStatus({
@@ -391,72 +440,91 @@ export async function updateUserAccountStatus({
     throw new AppError(400, 'SELF_MODIFICATION_FORBIDDEN', 'You cannot disable or change the status of your own account');
   }
 
-  const existing = await prisma.user.findUnique({
-    where: { id: targetUserId },
-    select: {
-      id: true,
-      email: true,
-      role: true,
-      status: true,
-    },
-  });
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        let rows;
+        if (typeof tx.$queryRaw === 'function') {
+          rows = await tx.$queryRaw`SELECT id, email, role, status, passwordHash FROM users WHERE id = ${targetUserId} FOR UPDATE`;
+        } else {
+          const found = await tx.user.findUnique({
+            where: { id: targetUserId },
+            select: { id: true, email: true, role: true, status: true, passwordHash: true },
+          });
+          rows = found ? [found] : [];
+        }
+        const existing = Array.isArray(rows) ? rows[0] : null;
 
-  if (!existing) {
-    throw new AppError(404, 'USER_NOT_FOUND', 'User account not found');
-  }
+        if (!existing) {
+          throw new AppError(404, 'USER_NOT_FOUND', 'User account not found');
+        }
 
-  if (existing.role === 'ADMIN') {
-    throw new AppError(403, 'PROTECTED_ADMIN_ACCOUNT', 'Protected Admin account status cannot be changed here');
-  }
+        if (existing.role === 'ADMIN') {
+          throw new AppError(403, 'PROTECTED_ADMIN_ACCOUNT', 'Protected Admin account status cannot be changed here');
+        }
 
-  if (existing.status === 'PENDING_ACTIVATION' && status === 'ACTIVE') {
-    throw new AppError(
-      400,
-      'PENDING_ACTIVATION_REQUIRED',
-      'Pending accounts can only become active after the user completes activation and sets a password'
-    );
-  }
+        if (status === 'ACTIVE' && (existing.status === 'PENDING_ACTIVATION' || !existing.passwordHash)) {
+          throw new AppError(
+            400,
+            'PENDING_ACTIVATION_REQUIRED',
+            'Account has not completed initial activation and password setup. Restore to PENDING_ACTIVATION and resend an activation link instead.'
+          );
+        }
 
-  const result = await prisma.$transaction(async (tx) => {
-    const updatedUser = await tx.user.update({
-      where: { id: targetUserId },
-      data: { status },
-      select: USER_LIST_SELECT,
-    });
+        if (status === 'PENDING_ACTIVATION') {
+          if (existing.passwordHash) {
+            throw new AppError(
+              400,
+              'PASSWORD_ALREADY_SET',
+              'Activated accounts with a configured password cannot revert to PENDING_ACTIVATION'
+            );
+          }
+        }
 
-    let revokedSessionsCount = 0;
-    if (status === 'SUSPENDED' || status === 'INACTIVE') {
-      revokedSessionsCount = await revokeUserSessions(targetUserId, 'ACCOUNT_DISABLED', tx, {
-        actorRole,
-        ipAddress,
-        userAgent,
-      });
-    }
+        const updatedUser = await tx.user.update({
+          where: { id: targetUserId },
+          data: { status },
+          select: USER_LIST_SELECT,
+        });
 
-    await recordAuditEvent({
-      actorUserId,
-      actorRole,
-      action: 'USER_STATUS_CHANGED',
-      entityType: 'User',
-      entityId: targetUserId,
-      ipAddress,
-      userAgent,
-      metadata: {
-        previousStatus: existing.status,
-        newStatus: status,
-        reason: reason || null,
-        revokedSessionsCount,
+        let revokedSessionsCount = 0;
+        if (status === 'SUSPENDED' || status === 'INACTIVE') {
+          revokedSessionsCount = await revokeUserSessions(targetUserId, 'ACCOUNT_DISABLED', tx, {
+            actorRole,
+            ipAddress,
+            userAgent,
+          });
+        }
+
+        await recordAuditEvent({
+          actorUserId,
+          actorRole,
+          action: 'USER_STATUS_CHANGED',
+          entityType: 'User',
+          entityId: targetUserId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            previousStatus: existing.status,
+            newStatus: status,
+            reason: reason || null,
+            revokedSessionsCount,
+          },
+          tx,
+        });
+
+        return { updatedUser, revokedSessionsCount };
       },
-      tx,
-    });
+      { isolationLevel: 'Serializable' }
+    );
 
-    return { updatedUser, revokedSessionsCount };
-  });
-
-  return {
-    user: formatUserRecord(result.updatedUser),
-    revokedSessionsCount: result.revokedSessionsCount,
-  };
+    return {
+      user: formatUserRecord(result.updatedUser),
+      revokedSessionsCount: result.revokedSessionsCount,
+    };
+  } catch (error) {
+    handleUserMutationErrors(error);
+  }
 }
 
 export async function resendUserActivation({ targetUserId, actorUserId, actorRole, ipAddress, userAgent }) {

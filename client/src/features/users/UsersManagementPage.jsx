@@ -28,6 +28,7 @@ import {
   updateUserRequest,
   updateUserStatusRequest,
 } from '@/api/users.api';
+import { invalidateUserAndStaffQueries } from '@/api/invalidation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -125,10 +126,7 @@ export function UsersManagementPage() {
   });
 
   const refreshAll = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['users'] });
-    if (import.meta.env.DEV && showDevOutbox) {
-      await queryClient.invalidateQueries({ queryKey: ['dev', 'outbox'] });
-    }
+    await invalidateUserAndStaffQueries(queryClient);
   };
 
   const handleCopy = async (text, key) => {
@@ -174,13 +172,20 @@ export function UsersManagementPage() {
   const handleConfirmStatusChange = async () => {
     if (!statusConfirmTarget) return;
     setStatusSubmitting(true);
-    const nextStatus = statusConfirmTarget.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+    const nextStatus =
+      statusConfirmTarget.status === 'ACTIVE'
+        ? 'SUSPENDED'
+        : statusConfirmTarget.hasPassword === false
+          ? 'PENDING_ACTIVATION'
+          : 'ACTIVE';
     try {
       await updateUserStatusRequest(statusConfirmTarget.id, { status: nextStatus });
       toast.success(
         nextStatus === 'ACTIVE'
           ? `${statusConfirmTarget.fullName} has been re-enabled`
-          : `${statusConfirmTarget.fullName} has been disabled and all active sessions revoked`
+          : nextStatus === 'PENDING_ACTIVATION'
+            ? `${statusConfirmTarget.fullName} restored to Pending Activation (activation required before sign-in)`
+            : `${statusConfirmTarget.fullName} has been disabled and all active sessions revoked`
       );
       setStatusConfirmTarget(null);
       await refreshAll();
@@ -504,7 +509,7 @@ export function UsersManagementPage() {
                               ) : (
                                 <>
                                   <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Enable</span>
+                                  <span>{row.hasPassword === false ? 'Restore Pending' : 'Enable'}</span>
                                 </>
                               )}
                             </Button>
@@ -578,12 +583,18 @@ export function UsersManagementPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {statusConfirmTarget?.status === 'ACTIVE' ? 'Disable User Account' : 'Re-enable User Account'}
+              {statusConfirmTarget?.status === 'ACTIVE'
+                ? 'Disable User Account'
+                : statusConfirmTarget?.hasPassword === false
+                  ? 'Restore Account to Pending Activation'
+                  : 'Re-enable User Account'}
             </DialogTitle>
             <DialogDescription>
               {statusConfirmTarget?.status === 'ACTIVE'
                 ? `Disabling ${statusConfirmTarget?.fullName} (${statusConfirmTarget?.email}) will immediately revoke all active sessions and block sign-in.`
-                : `Re-enabling ${statusConfirmTarget?.fullName} (${statusConfirmTarget?.email}) will restore login access. Previously revoked sessions remain permanently invalid.`}
+                : statusConfirmTarget?.hasPassword === false
+                  ? `${statusConfirmTarget?.fullName} (${statusConfirmTarget?.email}) has never set a password. Restoring to PENDING_ACTIVATION allows resending an activation invite before sign-in.`
+                  : `Re-enabling ${statusConfirmTarget?.fullName} (${statusConfirmTarget?.email}) will restore login access. Previously revoked sessions remain permanently invalid.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -595,7 +606,11 @@ export function UsersManagementPage() {
               onClick={handleConfirmStatusChange}
               loading={statusSubmitting}
             >
-              {statusConfirmTarget?.status === 'ACTIVE' ? 'Confirm Disable' : 'Confirm Enable'}
+              {statusConfirmTarget?.status === 'ACTIVE'
+                ? 'Confirm Disable'
+                : statusConfirmTarget?.hasPassword === false
+                  ? 'Confirm Restore Pending'
+                  : 'Confirm Enable'}
             </Button>
           </DialogFooter>
         </DialogContent>

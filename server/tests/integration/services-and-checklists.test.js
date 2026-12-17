@@ -589,6 +589,7 @@ describe('Phase 3B Batch 1 — Services & Checklist Templates API (In-Memory Pri
         vi.spyOn(prisma[model], fn).mockImplementation(impl);
       }
     }
+    vi.spyOn(prisma.clientService, 'groupBy').mockResolvedValue([]);
     vi.spyOn(prisma, '$queryRaw').mockImplementation(store.$queryRaw);
     vi.spyOn(prisma, '$transaction').mockImplementation(store.$transaction);
 

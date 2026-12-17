@@ -151,8 +151,7 @@ export function TaskFormDialog({
     });
   };
 
-  const apiErrorMsg =
-    serverError?.response?.data?.error?.message || serverError?.message || null;
+  const apiErrorMsg = serverError?.message || null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

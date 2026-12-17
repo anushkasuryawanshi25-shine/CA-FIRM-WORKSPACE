@@ -116,7 +116,16 @@ export function FilingsTableSection({
 
                   <TableCell className="px-2.5 py-2.5 max-w-[150px]">
                     <div className="min-w-0">
-                      <p className="font-semibold text-navy break-words leading-snug">{filing.service?.name || 'Service'}</p>
+                      {filing.service?.code ? (
+                        <Link
+                          to={`${basePath}/services?search=${encodeURIComponent(filing.service.code)}`}
+                          className="font-semibold text-navy hover:text-primary hover:underline break-words leading-snug block"
+                        >
+                          {filing.service?.name || 'Service'}
+                        </Link>
+                      ) : (
+                        <p className="font-semibold text-navy break-words leading-snug">{filing.service?.name || 'Service'}</p>
+                      )}
                       <p className="font-mono text-[11px] text-slate-500">{filing.service?.code}</p>
                     </div>
                   </TableCell>

@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../utils/AppError.js';
+import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { assertClientAccess } from '../clients/clients.access.js';
 import { computeEffectiveEligibility } from '../clientServices/clientServices.service.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
@@ -58,7 +59,7 @@ function handleFilingMutationErrors(error) {
     }
     throw new AppError(409, 'CONFLICT', 'Unique constraint violation prevented saving filing');
   }
-  if (error?.code === 'P2034') {
+  if (isTransientMysqlLockError(error)) {
     throw new AppError(
       409,
       'CONCURRENT_FILING_CONFLICT',
@@ -182,13 +183,45 @@ async function lockUserStatusRow(tx, userId) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
-async function validateAndLockAssignedStaff(tx, { clientId, staffProfileId }) {
-  const staff = await lockStaffProfileById(tx, staffProfileId);
+async function lockUsersOrdered(tx, userIds) {
+  const uniqueSortedIds = [...new Set((userIds || []).filter(Boolean))].sort();
+  const map = new Map();
+  for (const id of uniqueSortedIds) {
+    map.set(id, await lockUserStatusRow(tx, id));
+  }
+  return map;
+}
+
+async function lockStaffProfilesOrdered(tx, staffProfileIds) {
+  const uniqueSortedIds = [...new Set((staffProfileIds || []).filter(Boolean))].sort();
+  const map = new Map();
+  for (const id of uniqueSortedIds) {
+    map.set(id, await lockStaffProfileById(tx, id));
+  }
+  return map;
+}
+
+async function validateAndLockAssignedStaff(
+  tx,
+  { clientId, staffProfileId, lockedUsers = null, lockedStaffProfiles = null, preExpectedUserId = undefined }
+) {
+  const staff =
+    lockedStaffProfiles !== null
+      ? lockedStaffProfiles.get(staffProfileId) || null
+      : await lockStaffProfileById(tx, staffProfileId);
   if (!staff) {
     throw new AppError(404, 'STAFF_NOT_FOUND', 'Selected staff profile was not found');
   }
+  if (preExpectedUserId && staff.userId !== preExpectedUserId) {
+    throw new AppError(
+      409,
+      'CONCURRENT_FILING_CONFLICT',
+      'Selected staff profile changed concurrently. Please retry.'
+    );
+  }
 
-  const staffUser = await lockUserStatusRow(tx, staff.userId);
+  const staffUser =
+    lockedUsers !== null ? lockedUsers.get(staff.userId) || null : await lockUserStatusRow(tx, staff.userId);
   if (!staffUser || staffUser.role !== 'STAFF' || staffUser.status !== 'ACTIVE') {
     throw new AppError(
       409,
@@ -312,6 +345,8 @@ async function evaluateReopenEligibility(
     };
   }
 
+  let willClearAssignedStaffId = null;
+  let staffClearReason = null;
   if (filing.assignedStaffId) {
     const staffCheck = await evaluateAssignedStaffCheck(db, {
       clientId: client.id,
@@ -320,10 +355,13 @@ async function evaluateReopenEligibility(
       lockedStaffUser,
     });
     if (!staffCheck.valid) {
-      return staffCheck;
+      willClearAssignedStaffId = filing.assignedStaffId;
+      staffClearReason = staffCheck.code || staffCheck.message;
     }
   }
 
+  let willClearReviewerAdminId = null;
+  let reviewerClearReason = null;
   if (filing.reviewerAdminId) {
     const reviewer =
       lockedReviewerUser !== undefined
@@ -333,12 +371,12 @@ async function evaluateReopenEligibility(
             select: { id: true, role: true, status: true },
           });
     if (!reviewer || reviewer.role !== 'ADMIN' || reviewer.status !== 'ACTIVE') {
-      return {
-        valid: false,
-        status: 409,
-        code: 'INVALID_REVIEWER_ADMIN',
-        message: 'Retained designated reviewer is no longer an ACTIVE ADMIN user',
-      };
+      willClearReviewerAdminId = filing.reviewerAdminId;
+      reviewerClearReason = !reviewer
+        ? 'REVIEWER_NOT_FOUND'
+        : reviewer.role !== 'ADMIN'
+          ? 'REVIEWER_ROLE_CHANGED'
+          : 'REVIEWER_INACTIVE';
     }
   }
 
@@ -370,7 +408,13 @@ async function evaluateReopenEligibility(
     throw err;
   }
 
-  return { valid: true };
+  return {
+    valid: true,
+    willClearAssignedStaffId,
+    staffClearReason,
+    willClearReviewerAdminId,
+    reviewerClearReason,
+  };
 }
 
 async function loadAvailableTransitionsForFiling(
@@ -667,13 +711,24 @@ export async function createFiling({ actor, payload, ipAddress, userAgent }) {
     select: { id: true, clientId: true, serviceId: true, checklistTemplateId: true },
   });
   if (!preEnrollment) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this enrollment');
+    }
     throw new AppError(404, 'ENROLLMENT_NOT_FOUND', 'Client-service enrollment was not found');
   }
+
+  const preTargetStaff =
+    payload.assignedStaffId !== undefined && payload.assignedStaffId !== null
+      ? await prisma.staffProfile.findUnique({
+          where: { id: payload.assignedStaffId },
+          select: { id: true, userId: true },
+        })
+      : null;
 
   try {
     const created = await prisma.$transaction(
       async (tx) => {
-        // Strict lock hierarchy: Client (L1) -> Service (L2) -> ChecklistTemplate (L3) -> ClientService (L4) -> Staff/Admin (L5)
+        // Strict lock hierarchy: Client (L1) -> Service (L2) -> ChecklistTemplate (L3) -> ClientService (L4) -> Users (L5a) -> StaffProfiles (L5b)
         const client = await lockClientRow(tx, preEnrollment.clientId);
         const service = await lockServiceRow(tx, preEnrollment.serviceId);
         await lockChecklistTemplateRowIfPresent(tx, preEnrollment.checklistTemplateId);
@@ -681,7 +736,8 @@ export async function createFiling({ actor, payload, ipAddress, userAgent }) {
 
         if (
           lockedEnrollment.clientId !== preEnrollment.clientId ||
-          lockedEnrollment.serviceId !== preEnrollment.serviceId
+          lockedEnrollment.serviceId !== preEnrollment.serviceId ||
+          (lockedEnrollment.checklistTemplateId || null) !== (preEnrollment.checklistTemplateId || null)
         ) {
           throw new AppError(
             409,
@@ -701,26 +757,52 @@ export async function createFiling({ actor, payload, ipAddress, userAgent }) {
           recurrenceRule,
         };
 
+        // Lock L5a users (sorted ascending) before L5b staff_profiles (sorted ascending)
+        const lockedUsers = await lockUsersOrdered(tx, [
+          actor.id,
+          preTargetStaff?.userId,
+          payload.reviewerAdminId,
+        ]);
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(tx, [
+          payload.assignedStaffId,
+        ]);
+
         // Revalidate actor permissions & client access inside the transaction
         let actorStaffProfile = null;
         let resolvedAssignedStaffId = null;
         let lockedAssignedStaff = undefined;
         let lockedAssignedStaffUser = undefined;
+        let lockedReviewerUser = undefined;
         if (actor.role === 'STAFF') {
           if (client.status === 'INACTIVE') {
             throw new AppError(403, 'CLIENT_INACTIVE', 'Cannot create filings for an inactive client');
           }
-          const verified = await verifyActiveStaffActorInTx(tx, {
-            actorId: actor.id,
-            clientId: client.id,
+          const actorUser = lockedUsers.get(actor.id);
+          if (!actorUser || actorUser.status !== 'ACTIVE') {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Account is not active');
+          }
+          const staffProfile = await lockStaffProfileByUserId(tx, actor.id);
+          if (!staffProfile) {
+            throw new AppError(403, 'FORBIDDEN', 'Staff profile is required for filing operations');
+          }
+          const assignment = await tx.clientAssignment.findFirst({
+            where: {
+              clientId: client.id,
+              staffProfileId: staffProfile.id,
+              isActive: true,
+            },
+            select: { id: true, assignmentRole: true },
           });
-          actorStaffProfile = verified.staffProfile;
-          resolvedAssignedStaffId = verified.staffProfile.id;
-          lockedAssignedStaff = verified.staffProfile;
-          lockedAssignedStaffUser = verified.actorUser;
+          if (!assignment) {
+            throw new AppError(403, 'FORBIDDEN', 'You do not have an active assignment for this client');
+          }
+          actorStaffProfile = staffProfile;
+          resolvedAssignedStaffId = staffProfile.id;
+          lockedAssignedStaff = staffProfile;
+          lockedAssignedStaffUser = actorUser;
         } else {
           // ADMIN path
-          const adminUser = await lockUserStatusRow(tx, actor.id);
+          const adminUser = lockedUsers.get(actor.id);
           if (!adminUser || adminUser.status !== 'ACTIVE' || adminUser.role !== 'ADMIN') {
             throw new AppError(403, 'ACCOUNT_INACTIVE', 'Admin account is not active');
           }
@@ -728,13 +810,27 @@ export async function createFiling({ actor, payload, ipAddress, userAgent }) {
             const validatedStaff = await validateAndLockAssignedStaff(tx, {
               clientId: client.id,
               staffProfileId: payload.assignedStaffId,
+              lockedUsers,
+              lockedStaffProfiles,
+              preExpectedUserId: preTargetStaff?.userId,
             });
             resolvedAssignedStaffId = validatedStaff.staff.id;
             lockedAssignedStaff = validatedStaff.staff;
             lockedAssignedStaffUser = validatedStaff.staffUser;
           }
           if (payload.reviewerAdminId !== undefined && payload.reviewerAdminId !== null) {
-            await validateAndLockReviewerAdmin(tx, payload.reviewerAdminId);
+            const reviewerUser = lockedUsers.get(payload.reviewerAdminId);
+            if (!reviewerUser) {
+              throw new AppError(404, 'REVIEWER_NOT_FOUND', 'Selected reviewer Admin user was not found');
+            }
+            if (reviewerUser.role !== 'ADMIN' || reviewerUser.status !== 'ACTIVE') {
+              throw new AppError(
+                409,
+                'INVALID_REVIEWER_ADMIN',
+                'Designated reviewer must be an ACTIVE ADMIN user'
+              );
+            }
+            lockedReviewerUser = reviewerUser;
           }
         }
 
@@ -843,6 +939,7 @@ export async function createFiling({ actor, payload, ipAddress, userAgent }) {
           enrollment: lockedEnrollment,
           lockedStaff: lockedAssignedStaff,
           lockedStaffUser: lockedAssignedStaffUser,
+          lockedReviewerUser,
         });
 
         return { filing, initialHistory, availableTransitions };
@@ -1066,6 +1163,9 @@ export async function getFilingById({ filingId, actor }) {
   });
 
   if (!filing) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this filing');
+    }
     throw new AppError(404, 'FILING_NOT_FOUND', 'Filing record was not found');
   }
 
@@ -1099,6 +1199,9 @@ export async function getFilingHistory({ filingId, actor }) {
   });
 
   if (!filing) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this filing');
+    }
     throw new AppError(404, 'FILING_NOT_FOUND', 'Filing record was not found');
   }
 
@@ -1151,33 +1254,89 @@ export async function updateFilingMetadata({ filingId, actor, payload, ipAddress
       serviceId: true,
       clientServiceId: true,
       checklistTemplateId: true,
+      assignedStaffId: true,
+      reviewerAdminId: true,
     },
   });
   if (!preFiling) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to modify this filing');
+    }
     throw new AppError(404, 'FILING_NOT_FOUND', 'Filing record was not found');
   }
+
+  const preAssignedStaff = preFiling.assignedStaffId
+    ? await prisma.staffProfile.findUnique({
+        where: { id: preFiling.assignedStaffId },
+        select: { id: true, userId: true },
+      })
+    : null;
+  const preTargetStaff =
+    payload.assignedStaffId !== undefined && payload.assignedStaffId !== null
+      ? await prisma.staffProfile.findUnique({
+          where: { id: payload.assignedStaffId },
+          select: { id: true, userId: true },
+        })
+      : null;
+  const actorStaffPre =
+    actor.role === 'STAFF'
+      ? await prisma.staffProfile.findUnique({
+          where: { userId: actor.id },
+          select: { id: true },
+        })
+      : null;
 
   try {
     const updated = await prisma.$transaction(
       async (tx) => {
-        // Strict lock hierarchy L1..L6
+        // Strict lock hierarchy L1..L6:
+        // Client (L1) -> Service (L2) -> ChecklistTemplate (L3) -> ClientService (L4) -> Users (L5a) -> StaffProfiles (L5b) -> Filing (L6)
         const client = await lockClientRow(tx, preFiling.clientId);
         const service = await lockServiceRow(tx, preFiling.serviceId);
         await lockChecklistTemplateRowIfPresent(tx, preFiling.checklistTemplateId);
         const lockedEnrollment = await lockClientServiceRow(tx, preFiling.clientServiceId);
+
+        const lockedUsers = await lockUsersOrdered(tx, [
+          actor.id,
+          preAssignedStaff?.userId,
+          preTargetStaff?.userId,
+          preFiling.reviewerAdminId,
+          payload.reviewerAdminId,
+        ]);
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(tx, [
+          actorStaffPre?.id,
+          preFiling.assignedStaffId,
+          payload.assignedStaffId,
+        ]);
 
         let actorStaffProfile = null;
         if (actor.role === 'STAFF') {
           if (client.status === 'INACTIVE') {
             throw new AppError(403, 'CLIENT_INACTIVE', 'Cannot modify filings for an inactive client');
           }
-          const verified = await verifyActiveStaffActorInTx(tx, {
-            actorId: actor.id,
-            clientId: client.id,
+          const actorUser = lockedUsers.get(actor.id);
+          if (!actorUser || actorUser.status !== 'ACTIVE') {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Account is not active');
+          }
+          actorStaffProfile =
+            (actorStaffPre ? lockedStaffProfiles.get(actorStaffPre.id) : null) ||
+            (await lockStaffProfileByUserId(tx, actor.id));
+          if (!actorStaffProfile) {
+            throw new AppError(403, 'FORBIDDEN', 'Staff profile is required for filing operations');
+          }
+          const assignment = await tx.clientAssignment.findFirst({
+            where: {
+              clientId: client.id,
+              staffProfileId: actorStaffProfile.id,
+              isActive: true,
+            },
+            select: { id: true, assignmentRole: true },
           });
-          actorStaffProfile = verified.staffProfile;
+          if (!assignment) {
+            throw new AppError(403, 'FORBIDDEN', 'You do not have an active assignment for this client');
+          }
         } else {
-          const adminUser = await lockUserStatusRow(tx, actor.id);
+          const adminUser = lockedUsers.get(actor.id);
           if (!adminUser || adminUser.status !== 'ACTIVE' || adminUser.role !== 'ADMIN') {
             throw new AppError(403, 'ACCOUNT_INACTIVE', 'Admin account is not active');
           }
@@ -1185,10 +1344,23 @@ export async function updateFilingMetadata({ filingId, actor, payload, ipAddress
             await validateAndLockAssignedStaff(tx, {
               clientId: client.id,
               staffProfileId: payload.assignedStaffId,
+              lockedUsers,
+              lockedStaffProfiles,
+              preExpectedUserId: preTargetStaff?.userId,
             });
           }
           if (payload.reviewerAdminId !== undefined && payload.reviewerAdminId !== null) {
-            await validateAndLockReviewerAdmin(tx, payload.reviewerAdminId);
+            const reviewerUser = lockedUsers.get(payload.reviewerAdminId);
+            if (!reviewerUser) {
+              throw new AppError(404, 'REVIEWER_NOT_FOUND', 'Selected reviewer Admin user was not found');
+            }
+            if (reviewerUser.role !== 'ADMIN' || reviewerUser.status !== 'ACTIVE') {
+              throw new AppError(
+                409,
+                'INVALID_REVIEWER_ADMIN',
+                'Designated reviewer must be an ACTIVE ADMIN user'
+              );
+            }
           }
         }
 
@@ -1197,7 +1369,10 @@ export async function updateFilingMetadata({ filingId, actor, payload, ipAddress
         if (
           existing.clientId !== preFiling.clientId ||
           existing.serviceId !== preFiling.serviceId ||
-          existing.clientServiceId !== preFiling.clientServiceId
+          existing.clientServiceId !== preFiling.clientServiceId ||
+          (existing.assignedStaffId || null) !== (preFiling.assignedStaffId || null) ||
+          (existing.reviewerAdminId || null) !== (preFiling.reviewerAdminId || null) ||
+          (existing.checklistTemplateId || null) !== (preFiling.checklistTemplateId || null)
         ) {
           throw new AppError(
             409,
@@ -1375,6 +1550,18 @@ export async function updateFilingMetadata({ filingId, actor, payload, ipAddress
           });
         }
 
+        const finalAssignedStaff = saved.assignedStaffId ? lockedStaffProfiles.get(saved.assignedStaffId) || undefined : null;
+        const finalAssignedStaffUser = finalAssignedStaff
+          ? lockedUsers.has(finalAssignedStaff.userId)
+            ? lockedUsers.get(finalAssignedStaff.userId)
+            : undefined
+          : null;
+        const finalReviewerUser = saved.reviewerAdminId
+          ? lockedUsers.has(saved.reviewerAdminId)
+            ? lockedUsers.get(saved.reviewerAdminId)
+            : undefined
+          : null;
+
         const availableTransitions = await loadAvailableTransitionsForFiling(tx, {
           filing: saved,
           actorRole: actor.role,
@@ -1383,6 +1570,9 @@ export async function updateFilingMetadata({ filingId, actor, payload, ipAddress
           client,
           service,
           enrollment: lockedEnrollment,
+          lockedStaff: finalAssignedStaff,
+          lockedStaffUser: finalAssignedStaffUser,
+          lockedReviewerUser: finalReviewerUser,
         });
 
         return { saved, availableTransitions };
@@ -1419,61 +1609,95 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
     },
   });
   if (!preFiling) {
+    if (actor.role !== 'ADMIN') {
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this filing');
+    }
     throw new AppError(404, 'FILING_NOT_FOUND', 'Filing record was not found');
   }
+
+  const preAssignedStaff = preFiling.assignedStaffId
+    ? await prisma.staffProfile.findUnique({
+        where: { id: preFiling.assignedStaffId },
+        select: { id: true, userId: true },
+      })
+    : null;
+  const actorStaffPre =
+    actor.role === 'STAFF'
+      ? await prisma.staffProfile.findUnique({
+          where: { userId: actor.id },
+          select: { id: true },
+        })
+      : null;
 
   try {
     const result = await prisma.$transaction(
       async (tx) => {
         // Strict lock hierarchy L1..L6:
-        // Client (L1) -> Service (L2) -> ChecklistTemplate (L3) -> ClientService (L4) -> Staff/Users (L5) -> Filing (L6)
+        // Client (L1) -> Service (L2) -> ChecklistTemplate (L3) -> ClientService (L4) -> Users (L5a) -> StaffProfiles (L5b) -> Filing (L6)
         const client = await lockClientRow(tx, preFiling.clientId);
         const service = await lockServiceRow(tx, preFiling.serviceId);
         await lockChecklistTemplateRowIfPresent(tx, preFiling.checklistTemplateId);
         const lockedEnrollment = await lockClientServiceRow(tx, preFiling.clientServiceId);
+
+        const lockedUsers = await lockUsersOrdered(tx, [
+          actor.id,
+          preAssignedStaff?.userId,
+          preFiling.reviewerAdminId,
+        ]);
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(tx, [
+          actorStaffPre?.id,
+          preFiling.assignedStaffId,
+        ]);
 
         let actorStaffProfile = null;
         if (actor.role === 'STAFF') {
           if (client.status === 'INACTIVE') {
             throw new AppError(403, 'CLIENT_INACTIVE', 'Cannot transition filings for an inactive client');
           }
-          const verified = await verifyActiveStaffActorInTx(tx, {
-            actorId: actor.id,
-            clientId: client.id,
+          const actorUser = lockedUsers.get(actor.id);
+          if (!actorUser || actorUser.status !== 'ACTIVE') {
+            throw new AppError(403, 'ACCOUNT_INACTIVE', 'Account is not active');
+          }
+          actorStaffProfile =
+            (actorStaffPre ? lockedStaffProfiles.get(actorStaffPre.id) : null) ||
+            (await lockStaffProfileByUserId(tx, actor.id));
+          if (!actorStaffProfile) {
+            throw new AppError(403, 'FORBIDDEN', 'Staff profile is required for filing operations');
+          }
+          const assignment = await tx.clientAssignment.findFirst({
+            where: {
+              clientId: client.id,
+              staffProfileId: actorStaffProfile.id,
+              isActive: true,
+            },
+            select: { id: true, assignmentRole: true },
           });
-          actorStaffProfile = verified.staffProfile;
+          if (!assignment) {
+            throw new AppError(403, 'FORBIDDEN', 'You do not have an active assignment for this client');
+          }
         } else {
-          const adminUser = await lockUserStatusRow(tx, actor.id);
+          const adminUser = lockedUsers.get(actor.id);
           if (!adminUser || adminUser.status !== 'ACTIVE' || adminUser.role !== 'ADMIN') {
             throw new AppError(403, 'ACCOUNT_INACTIVE', 'Admin account is not active');
           }
         }
 
-        // L5 locks for existing filing staff & reviewer references (reuse already-locked actor profile if matching)
-        let lockedAssignedStaff = preFiling.assignedStaffId ? undefined : null;
-        let lockedAssignedStaffUser = preFiling.assignedStaffId ? undefined : null;
-        if (preFiling.assignedStaffId) {
-          lockedAssignedStaff =
-            actorStaffProfile && actorStaffProfile.id === preFiling.assignedStaffId
-              ? actorStaffProfile
-              : await lockStaffProfileById(tx, preFiling.assignedStaffId);
-          if (lockedAssignedStaff) {
-            lockedAssignedStaffUser =
-              lockedAssignedStaff.userId === actor.id
-                ? { id: actor.id, role: actor.role, status: actor.status }
-                : await lockUserStatusRow(tx, lockedAssignedStaff.userId);
-          } else {
-            lockedAssignedStaffUser = null;
-          }
-        }
-
-        let lockedReviewerUser = preFiling.reviewerAdminId ? undefined : null;
-        if (preFiling.reviewerAdminId) {
-          lockedReviewerUser =
-            preFiling.reviewerAdminId === actor.id
-              ? { id: actor.id, role: actor.role, status: actor.status }
-              : await lockUserStatusRow(tx, preFiling.reviewerAdminId);
-        }
+        // L5 resolved references (already locked in deterministic sorted order)
+        const lockedAssignedStaff = preFiling.assignedStaffId
+          ? lockedStaffProfiles.get(preFiling.assignedStaffId) || undefined
+          : null;
+        const lockedAssignedStaffUser = lockedAssignedStaff
+          ? lockedUsers.has(lockedAssignedStaff.userId)
+            ? lockedUsers.get(lockedAssignedStaff.userId)
+            : undefined
+          : preFiling.assignedStaffId
+            ? undefined
+            : null;
+        const lockedReviewerUser = preFiling.reviewerAdminId
+          ? lockedUsers.has(preFiling.reviewerAdminId)
+            ? lockedUsers.get(preFiling.reviewerAdminId)
+            : undefined
+          : null;
 
         // L6 lock on Filing row
         const existing = await lockFilingRow(tx, filingId);
@@ -1483,7 +1707,8 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
           existing.serviceId !== preFiling.serviceId ||
           existing.clientServiceId !== preFiling.clientServiceId ||
           (existing.assignedStaffId || null) !== (preFiling.assignedStaffId || null) ||
-          (existing.reviewerAdminId || null) !== (preFiling.reviewerAdminId || null)
+          (existing.reviewerAdminId || null) !== (preFiling.reviewerAdminId || null) ||
+          (existing.checklistTemplateId || null) !== (preFiling.checklistTemplateId || null)
         ) {
           throw new AppError(
             409,
@@ -1598,12 +1823,14 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
           client,
           service,
           enrollment: lockedEnrollment,
-          lockedStaff: lockedAssignedStaff,
-          lockedStaffUser: lockedAssignedStaffUser,
+          lockedStaff: saved.assignedStaffId ? lockedAssignedStaff : null,
+          lockedStaffUser: saved.assignedStaffId ? lockedAssignedStaffUser : null,
           lockedReviewerUser:
-            prepared.updateData.reviewerAdminId && prepared.updateData.reviewerAdminId === actor.id
-              ? { id: actor.id, role: actor.role, status: actor.status }
-              : lockedReviewerUser,
+            !saved.reviewerAdminId
+              ? null
+              : prepared.updateData.reviewerAdminId && prepared.updateData.reviewerAdminId === actor.id
+                ? lockedUsers.get(actor.id) || { id: actor.id, role: actor.role, status: actor.status }
+                : lockedReviewerUser,
         });
 
         return { saved, historyEntry, fullHistory, availableTransitions };

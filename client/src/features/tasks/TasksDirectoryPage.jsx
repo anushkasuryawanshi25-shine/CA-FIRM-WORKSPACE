@@ -209,7 +209,13 @@ export function TasksDirectoryPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         role={role}
-        onSubmitTask={(payload) => createMutation.mutateAsync(payload)}
+        onSubmitTask={async (payload) => {
+          try {
+            await createMutation.mutateAsync(payload);
+          } catch {
+            // Surface serverError in TaskFormDialog cleanly
+          }
+        }}
         submitting={createMutation.isPending}
         serverError={createMutation.error}
       />

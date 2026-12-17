@@ -87,7 +87,8 @@ export function ClientFilingsSection({ client, basePath = '/admin' }) {
 
   const servicesQuery = useQuery({
     queryKey: ['filings-filter-services', actorScope],
-    queryFn: ({ signal }) => fetchServicesRequest({ limit: 100, isActive: 'ALL', sortBy: 'code', sortOrder: 'asc' }, { signal }),
+    queryFn: ({ signal }) =>
+      fetchServicesRequest({ limit: 100, isActive: isAdmin ? 'ALL' : 'true', sortBy: 'code', sortOrder: 'asc' }, { signal }),
   });
 
   const enrollmentsQuery = useQuery({
@@ -138,21 +139,26 @@ export function ClientFilingsSection({ client, basePath = '/admin' }) {
           </CardDescription>
         </div>
 
-        {(isAdmin || client.status !== 'INACTIVE') && (
-          <Button
-            size="sm"
-            onClick={() => {
-              setCreateError(null);
-              setCreateOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Create Filing
-          </Button>
-        )}
+        <Button
+          size="sm"
+          disabled={client.status === 'INACTIVE'}
+          title={client.status === 'INACTIVE' ? 'Inactive clients cannot receive new filings' : undefined}
+          onClick={() => {
+            setCreateError(null);
+            setCreateOpen(true);
+          }}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Create Filing
+        </Button>
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {client.status === 'INACTIVE' && (
+          <div className="rounded-md border border-amber-200 bg-warning-soft/50 px-3 py-2 text-xs text-slate-700">
+            This client is <strong className="text-navy">INACTIVE</strong>. Existing filings remain readable for audit visibility, while new filing creation is disabled.
+          </div>
+        )}
         <FilingSummaryCards counts={counts} countsScope={countsScope} role={role} />
 
         <FilingToolbar
@@ -181,7 +187,7 @@ export function ClientFilingsSection({ client, basePath = '/admin' }) {
             setCreateError(null);
             setCreateOpen(true);
           }}
-          canCreate={isAdmin || client.status !== 'INACTIVE'}
+          canCreate={client.status !== 'INACTIVE'}
           role={role}
           actorUserId={user?.id}
           actorStaffProfileId={user?.staffProfile?.id}

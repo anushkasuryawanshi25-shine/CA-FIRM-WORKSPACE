@@ -99,6 +99,23 @@ export function FilingStatusTimeline({ history = [], clientSafe = false, designa
               </p>
             )}
 
+            {!clientSafe &&
+              (entry.metadata?.clearedAssignedStaffId || entry.metadata?.clearedReviewerAdminId) && (
+                <div className="mt-2 rounded border border-amber-200 bg-warning-soft/50 px-2.5 py-1.5 text-xs text-slate-700">
+                  <strong className="text-navy">Reopen recovery cleanup:</strong>{' '}
+                  {entry.metadata?.clearedAssignedStaffId && (
+                    <span>
+                      Retained assigned staff cleared ({entry.metadata.staffClearReason || 'ineligible'}).{' '}
+                    </span>
+                  )}
+                  {entry.metadata?.clearedReviewerAdminId && (
+                    <span>
+                      Retained reviewer Admin cleared ({entry.metadata.reviewerClearReason || 'ineligible'}).
+                    </span>
+                  )}
+                </div>
+              )}
+
             {!clientSafe && (entry.changedBy || entry.metadata?.reviewOutcome) && (
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
                 {entry.changedBy && (

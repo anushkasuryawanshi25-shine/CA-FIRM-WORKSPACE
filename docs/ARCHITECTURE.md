@@ -33,17 +33,17 @@ ca-firm-workspace/
 │   └── src/
 │       ├── main.jsx
 │       ├── App.jsx
-│       ├── api/                  # Axios client, interceptors, endpoint modules
+│       ├── api/                  # Axios client, interceptors, endpoint modules & cross-module invalidation helpers (`invalidation.js`)
 │       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
-│       ├── layouts/              # AppShell (Admin/Staff), ClientShell, AuthLayout
-│   │   └── features/             # Domain feature components & route views (implemented through Phase 3B Batch 4)
+│       ├── layouts/              # WorkspaceShell (Admin/Staff), ClientShell (with mobile drawer toggle), AuthLayout
+│   │   └── features/             # Domain feature components & route views (implemented through Phase 3B Batches 1–5)
 │   │       ├── auth/
 │   │       ├── clients/
 │   │       ├── clientServices/   # Phase 3B Batch 2: Enrollments, checklists, recurrence & portal views
-│   │       ├── filings/          # Phase 3B Batch 3: Compliance filing directory, details, state machine, timeline & portal
+│   │       ├── filings/          # Phase 3B Batch 3/5: Filing directory, details, state machine, timeline, portal & FilingTaskAdvisory
 │   │       ├── services/         # Phase 3B Batch 1: Service catalog, checklists & shared filter hooks
 │   │       ├── staff/
-│   │       ├── tasks/            # Phase 3B Batch 4: Task directory, details, timeline, dialogs & filing integration
+│   │       ├── tasks/            # Phase 3B Batch 4/5: Task directory, details, timeline, dialogs, FilingTasksSection & ClientTasksSection
 │   │       ├── users/
 │   │       ├── workspace/
 │   │       ├── system/
@@ -54,12 +54,12 @@ ca-firm-workspace/
 │   │       └── audit/            # Planned (Phase 6)
 │   │   ├── routes/               # ProtectedRoute, RoleRoute, AuthGuards
 │   │   └── lib/                  # Formatting, redirect allowlist, utils
-│   └── tests/                    # Vitest SSR, reducer & JSDOM focus/layout regression suites
+│   └── tests/                    # Vitest SSR, reducer & JSDOM focus/layout/integration regression suites
 └── server/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma         # 25 Prisma models (17 active through Phase 3B Batch 4; 8 schema-ready for Phases 4–6)
+    │   ├── schema.prisma         # 25 Prisma models (17 active through Phase 3B Batches 1–5; 8 schema-ready for Phases 4–6)
     │   ├── migrations/           # 6 applied MySQL migrations
     │   └── seed.js               # Planned optional dev seed (not yet created)
     ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
@@ -70,20 +70,20 @@ ca-firm-workspace/
     │   ├── app.js                # Express app factory (exported for Supertest)
     │   ├── config/               # Env validation (Zod), Prisma singleton, cors
     │   ├── middleware/           # Implemented: auth, authorize, csrf, validate, rateLimit, errorHandler (upload planned Phase 4)
-    │   ├── utils/                # Implemented: AppError, asyncHandler, apiResponse, password, tokens
+    │   ├── utils/                # Implemented: AppError, asyncHandler, apiResponse, password, tokens, prismaErrors
     │   ├── jobs/                 # Planned Phase 5 node-cron scheduler (directory not yet created)
     │   ├── scripts/              # Implemented: initAdmin.js, recoverAdminPassword.js, cliPrompts.js
     │   └── modules/              # Domain-driven backend modules
     │       ├── health/           # Phase 1: Liveness & live MySQL readiness
     │       ├── auth/             # Phase 2A/2B: Login, refresh, logout, activation, password recovery
-    │       ├── users/            # Phase 2B: Admin-only Staff & Client user account provisioning/status
-    │       ├── clients/          # Phase 3A: Client CRUD, portal linking, staff assignments & access guard
-    │       ├── staff/            # Phase 3A: Staff directory, profile editing & active assignment counts
-    │       ├── services/         # Phase 3B Batch 1: Service catalog CRUD & staff read-only filters
-    │       ├── checklists/       # Phase 3B Batch 1: Checklist templates, items CRUD, reordering & defaults
-    │       ├── clientServices/   # Phase 3B Batch 2: Client-service enrollment, checklists & recurrence rules
-    │       ├── filings/          # Phase 3B Batch 3: Manual filings, canonical periods, metadata edits, state machine & history
-    │       ├── tasks/            # Phase 3B Batch 4: Standalone & filing-linked tasks, transitions, locks & history
+    │       ├── users/            # Phase 2B/3B-5: Admin provisioning/status, hasPassword checks & Pending restore
+    │       ├── clients/          # Phase 3A/3B-5: Client CRUD, portal linking, staff assignments & access guard
+    │       ├── staff/            # Phase 3A/3B-5: Staff directory, profile editing & active assignment scoping
+    │       ├── services/         # Phase 3B Batch 1/5: Service catalog CRUD, staff read-only & scoped counts
+    │       ├── checklists/       # Phase 3B Batch 1/5: Checklist templates, items CRUD, ordering, defaults & deactivated-service metadata edits
+    │       ├── clientServices/   # Phase 3B Batch 2/5: Client-service enrollment, checklists & recurrence rules
+    │       ├── filings/          # Phase 3B Batch 3/5: Filings, canonical periods, metadata edits, state machine & reopen auto-clear recovery
+    │       ├── tasks/            # Phase 3B Batch 4/5: Standalone & filing-linked tasks, transitions, locks & history
     │       ├── documents/        # Planned (Phase 4)
     │       ├── calendar/         # Planned (Phase 5)
     │       ├── comments/         # Planned (Phase 5)
@@ -128,8 +128,8 @@ Every endpoint enforces two layers:
 1. **Role Guard (`requireRole([...])`)**: Coarse-grained role check (`ADMIN`, `STAFF`, `CLIENT`).
 2. **Scope Guard (Service / Middleware)**:
    - `ADMIN`: Firm-wide access.
-   - `STAFF`: Verified against active `ClientAssignment` (`clientId`, `staffProfileId`, `isActive: true`) and/or current `Filing.assignedStaffId` / `Task` ownership rules (for tasks, non-responsible assigned staff can read accessible client tasks, while edits/transitions require current responsibility and `STAFF` cancellation requires both `createdById === actor.id` and `assignedToId === staffProfile.id`). Unassigned client records return `403 Forbidden`.
-   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Internal operational modules such as `/api/v1/tasks*`, `/api/v1/filings/:id/tasks`, and `/api/v1/clients/:id/tasks` are blocked (`403`), and portal DTOs strip confidential metadata (`notes`, `internalSummary`, internal history reasons).
+   - `STAFF`: Verified against active `ClientAssignment` (`clientId`, `staffProfileId`, `isActive: true`) and/or current `Filing.assignedStaffId` / `Task` ownership rules (for tasks, non-responsible assigned staff can read accessible client tasks, while edits/transitions require current responsibility and `STAFF` cancellation requires both `createdById === actor.id` and `assignedToId === staffProfile.id`). Unassigned, inactive-client, or missing entity IDs return a uniform `403 Forbidden` to prevent existence oracles (`ADMIN` retains `404` for nonexistent IDs).
+   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Internal operational modules such as `/api/v1/tasks*`, `/api/v1/filings/:id/tasks`, `/api/v1/clients/:id/tasks`, `/api/v1/services*`, `/api/v1/checklists*`, `/api/v1/client-services` (global), and `/api/v1/staff*` are blocked (`403`), missing/unlinked IDs return `403` cleanly, and portal DTOs strip confidential metadata (`notes`, `internalSummary`, internal history reasons). Cross-module transactional locks follow a deterministic top-down hierarchy (`Client -> Service -> ChecklistTemplate -> ClientService -> sorted Users -> sorted StaffProfiles -> ClientAssignments -> Filing -> Task`) paired with strict transient MySQL lock error handling (`P2034` and MySQL `1213`/`1205`) — reducing lock inversions without claiming deadlocks are impossible.
 
 ### 4.4 File Upload & Storage Isolation
 - **Private Storage**: Uploaded documents and filing acknowledgements are stored in `server/storage/documents/` and `server/storage/acknowledgements/` using UUID-based filenames (e.g., `<uuid>.pdf`).

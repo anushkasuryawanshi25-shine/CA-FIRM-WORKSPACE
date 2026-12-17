@@ -50,8 +50,8 @@ export function TaskTransitionDialog({
     });
   };
 
-  const errCode = serverError?.response?.data?.error?.code;
-  const errMessage = serverError?.response?.data?.error?.message || serverError?.message;
+  const errCode = serverError?.code;
+  const errMessage = serverError?.message;
   const isStaleConflict =
     errCode === 'STALE_TASK_CONFLICT' ||
     errCode === 'STALE_STATUS_CONFLICT' ||

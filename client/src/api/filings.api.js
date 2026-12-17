@@ -12,6 +12,7 @@ export async function invalidateFilingQueries(queryClient, { filingId = null, cl
   const tasks = [
     queryClient.invalidateQueries({ queryKey: ['filings', 'list'] }),
     queryClient.invalidateQueries({ queryKey: ['filings', 'client'] }),
+    queryClient.invalidateQueries({ queryKey: ['task-create-client-filings'] }),
   ];
 
   if (clientId) {
