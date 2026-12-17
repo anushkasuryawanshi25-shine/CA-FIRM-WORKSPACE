@@ -27,6 +27,8 @@ import { ServiceEnrollmentsPage } from '@/features/clientServices/ServiceEnrollm
 import { ClientPortalServicesPage } from '@/features/clientServices/ClientPortalServicesPage';
 import { FilingsDirectoryPage } from '@/features/filings/FilingsDirectoryPage';
 import { FilingDetailsPage } from '@/features/filings/FilingDetailsPage';
+import { TasksDirectoryPage } from '@/features/tasks/TasksDirectoryPage';
+import { TaskDetailsPage } from '@/features/tasks/TaskDetailsPage';
 import { ClientPortalFilingsPage } from '@/features/filings/ClientPortalFilingsPage';
 import { ClientPortalFilingDetailsPage } from '@/features/filings/ClientPortalFilingDetailsPage';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
@@ -78,6 +80,8 @@ export default function App() {
                     <Route path="/admin/checklists/:id" element={<ChecklistDetailsPage />} />
                     <Route path="/admin/filings" element={<FilingsDirectoryPage />} />
                     <Route path="/admin/filings/:filingId" element={<FilingDetailsPage />} />
+                    <Route path="/admin/tasks" element={<TasksDirectoryPage />} />
+                    <Route path="/admin/tasks/:taskId" element={<TaskDetailsPage />} />
                     <Route path="/admin/staff" element={<StaffManagementPage />} />
                     <Route path="/admin/users" element={<UsersManagementPage />} />
                     <Route path="/system/diagnostics" element={<SystemStatusPage />} />
@@ -94,6 +98,8 @@ export default function App() {
                     <Route path="/staff/checklists/:id" element={<ChecklistDetailsPage />} />
                     <Route path="/staff/filings" element={<FilingsDirectoryPage />} />
                     <Route path="/staff/filings/:filingId" element={<FilingDetailsPage />} />
+                    <Route path="/staff/tasks" element={<TasksDirectoryPage />} />
+                    <Route path="/staff/tasks/:taskId" element={<TaskDetailsPage />} />
                   </Route>
                 </Route>
 

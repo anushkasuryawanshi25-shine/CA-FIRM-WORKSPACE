@@ -21,6 +21,7 @@ import {
   transitionFilingHandler,
   updateFilingMetadataHandler,
 } from './filings.controller.js';
+import { nestedFilingTasksRouter } from '../tasks/tasks.routes.js';
 
 // Mounted at /api/v1/filings
 const router = Router();
@@ -70,6 +71,9 @@ router.get(
   validate(filingIdParamSchema),
   asyncHandler(getFilingHistoryHandler)
 );
+
+// Filing-scoped tasks (Phase 3B Batch 4)
+router.use('/:filingId/tasks', nestedFilingTasksRouter);
 
 export default router;
 

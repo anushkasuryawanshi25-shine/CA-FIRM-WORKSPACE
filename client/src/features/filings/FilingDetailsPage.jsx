@@ -21,6 +21,7 @@ import {
   transitionFilingRequest,
   updateFilingMetadataRequest,
 } from '@/api/filings.api';
+import { invalidateTaskQueries } from '@/api/tasks.api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -29,6 +30,7 @@ import { ErrorState, LoadingState } from '@/components/common/FeedbackStates';
 import { FilingStatusTimeline } from './FilingStatusTimeline';
 import { EditFilingMetadataDialog } from './EditFilingMetadataDialog';
 import { FilingTransitionDialog } from './FilingTransitionDialog';
+import { FilingTasksSection } from './FilingTasksSection';
 import {
   formatFilingStatusLabel,
   formatUtcDateDDMMMYYYY,
@@ -83,7 +85,10 @@ export function FilingDetailsPage() {
       const updated = await updateFilingMetadataRequest(filing.id, payload);
       toast.success('Filing metadata updated');
       setEditOpen(false);
-      await invalidateFilingQueries(queryClient, { filingId: updated.id, clientId: updated.clientId });
+      await Promise.all([
+        invalidateFilingQueries(queryClient, { filingId: updated.id, clientId: updated.clientId }),
+        invalidateTaskQueries(queryClient, { filingId: updated.id, clientId: updated.clientId }),
+      ]);
     } catch (err) {
       setEditError(err);
       toast.error(err?.message || 'Unable to update filing metadata');
@@ -99,10 +104,16 @@ export function FilingDetailsPage() {
       const res = await transitionFilingRequest(filing.id, payload);
       toast.success(`Filing transitioned to ${formatFilingStatusLabel(res.filing.status)}`);
       setActiveTransition(null);
-      await invalidateFilingQueries(queryClient, {
-        filingId: res.filing.id,
-        clientId: res.filing.clientId,
-      });
+      await Promise.all([
+        invalidateFilingQueries(queryClient, {
+          filingId: res.filing.id,
+          clientId: res.filing.clientId,
+        }),
+        invalidateTaskQueries(queryClient, {
+          filingId: res.filing.id,
+          clientId: res.filing.clientId,
+        }),
+      ]);
     } catch (err) {
       setTransitionError(err);
       toast.error(err?.message || 'Transition failed');
@@ -402,6 +413,9 @@ export function FilingDetailsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Filing Tasks & Work Progress */}
+      <FilingTasksSection filing={filing} role={role} actorScope={actorScope} />
 
       {/* Status History Timeline */}
       <Card>

@@ -57,6 +57,18 @@ vi.mock('@/api/users.api', () => ({
   fetchUsersRequest: (...args) => mockFetchUsers(...args),
 }));
 
+vi.mock('@/api/tasks.api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    fetchFilingTasksRequest: vi.fn().mockResolvedValue({
+      tasks: [],
+      counts: { total: 0, open: 0, todo: 0, inProgress: 0, blocked: 0, done: 0, cancelled: 0, overdue: 0, completionPercentage: 0 },
+      pagination: { page: 1, totalPages: 1, total: 0 },
+    }),
+  };
+});
+
 import { WorkspaceShell } from '../src/layouts/WorkspaceShell.jsx';
 import { ClientShell } from '../src/layouts/ClientShell.jsx';
 import { RoleRoute } from '../src/routes/AuthGuards.jsx';
@@ -1021,7 +1033,8 @@ describe('Phase 3B Batch 3 Part 5 — Frontend Filing Management & State Machine
     const mHomeAdmin = mountApp(<WorkspaceHomePage />);
     mounted.push(mHomeAdmin);
     await flushUi();
-    expect(mHomeAdmin.container.textContent).toContain('filing lifecycle workflows are active');
+    expect(mHomeAdmin.container.textContent).toContain('filing lifecycle workflows');
+    expect(mHomeAdmin.container.textContent).toContain('internal task tracking are active');
     expect(mHomeAdmin.container.textContent).not.toContain('Services, Filings, and Document workflows will be added');
     mHomeAdmin.unmount();
 

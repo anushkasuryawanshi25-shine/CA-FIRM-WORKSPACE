@@ -19,7 +19,7 @@ Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks
 | Create/Manage Document Requests | Full | Assigned | View Own |
 | Upload Documents (Portal) | Full (Staff/Admin on behalf) | Assigned (Offline on behalf) | Own |
 | Review Document Items (`Accept` / `Reject`) | Full | Assigned | None |
-| Manage Tasks | Full | Assigned | None |
+| Manage Tasks | Full (firm-wide CRUD, assignment, lifecycle, reopen, closed-parent cleanup) | Assigned active clients (`MY_TASKS` / accessible clients; self-assigned create; edit/transition own assigned tasks while filing editable; cancel only when creator & assignee; no reopen) | None (`403` across all routes) |
 | View Compliance Calendar | Full | Assigned | Own Deadlines |
 | Comments (`CLIENT_VISIBLE`) | Full | Assigned | Own |
 | Internal Notes (`INTERNAL_ONLY`) | Full | Assigned | None |
@@ -80,7 +80,22 @@ Every transition executes inside a `Serializable` `prisma.$transaction` with `FO
 1. Validates staff responsibility, transition legality, role permission, explicit confirmations, non-future `filedAt`, and runtime invariants.
 2. Updates `Filing.status`, monotonic `updatedAt`, and lifecycle timestamps/reviewer attribution.
 3. Inserts an immutable `FilingStatusHistory` row (`fromStatus`, `toStatus`, `changedById`, `reason`, structured `metadata`).
-4. Inserts a transactional `AuditLog` entry (`FILING_STATUS_CHANGED`). *(Persistent `Notification` emission is planned for Phase 5.)*
+4. Inserts a transactional `AuditLog` entry (`FILING_STATUS_CHANGED`). *(Persistent `Notification` emission is planned for Phase 5. Batch 4 task completion does not automatically alter filing status or block filing transitions.)*
+
+---
+
+## 2B. Task Management Lifecycle *(Implemented — Phase 3B Batch 4)*
+
+### 2B.1 Task Types & Scoping
+- Supports **`FILING_LINKED`** (`filingId != null`, `clientId` derived strictly from parent filing) and **`CLIENT_STANDALONE`** (`filingId == null`, explicit `clientId`), both immutable in `clientId`/`filingId` after creation.
+- **Role Boundaries**: `CLIENT` portal accounts are denied (`403`) across all 8 task routes and never see internal task data in Portal views. `STAFF` access requires an active `ClientAssignment` on non-`INACTIVE` clients; edits/transitions require current responsibility (`assignedToId === actorStaffProfile.id`), and creation defaults to self-assignment while parent filing is not `UNDER_CA_REVIEW`/`READY_TO_FILE`/`FILED`/`COMPLETED`/`CANCELLED`.
+
+### 2B.2 Task State Machine (`tasks.transitions.js`)
+- **Primary Flow**: `TODO` ↔ `IN_PROGRESS` → `DONE` (sets `completedAt`, terminal — no outgoing transitions).
+- **Blocking & Unblocking**: `TODO` / `IN_PROGRESS` → `BLOCKED` (`reason` required); `BLOCKED` → `IN_PROGRESS` or `TODO` (`reason` required). Ordinary `BLOCKED` → `DONE` is rejected (`409`).
+- **Cancellation & Reopening**: `TODO` / `IN_PROGRESS` / `BLOCKED` → `CANCELLED` (`reason` required; `ADMIN` firm-wide, `STAFF` only when both `createdById === actor.id` and current assignee on an active editable parent). `CANCELLED` → `TODO` (`REOPEN_TASK`, `reason` required) is strictly `ADMIN`-only; if a retained assignee is no longer active or assigned to the client, reopening automatically sets `assignedToId = null` and records `clearedIneligibleAssigneeId` in `TASK_STATUS_CHANGED`.
+- **Closed / Inactive Parent Guard**: Under `INACTIVE` clients or `CANCELLED` parent filings, normal operations are blocked and only `ADMIN` cleanup cancellation (`CANCELLED` with reason) is permitted on leftover open tasks. Under `COMPLETED` parent filings, only `ADMIN` cleanup completion (`DONE`) or cleanup cancellation (`CANCELLED`) with reason is permitted.
+- **Summary Counts & Concurrency**: Counts (`total`, `open`, `todo`, `inProgress`, `blocked`, `done`, `cancelled`, `overdue` using `dueDate < todayUtcMidnight` on open tasks, `completionPercentage` excluding `CANCELLED`) are derived live from MySQL. Mutations lock parent entities (`FOR SHARE`) then the target `Task` (`FOR UPDATE`) inside `Serializable` transactions (`P2034` & MySQL `1213`/`1205` mapped to `409 CONCURRENT_TASK_CONFLICT`), enforce `expectedUpdatedAt`/`expectedCurrentStatus`, and append sanitized `AuditLog` entries (`TASK_CREATED`, `TASK_UPDATED`, `TASK_ASSIGNED`, `TASK_STATUS_CHANGED`). Task completion does **not** automatically change filing status or enforce filing transition gates.
 
 ---
 

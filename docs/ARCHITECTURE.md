@@ -36,18 +36,18 @@ ca-firm-workspace/
 │       ├── api/                  # Axios client, interceptors, endpoint modules
 │       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
 │       ├── layouts/              # AppShell (Admin/Staff), ClientShell, AuthLayout
-│   │   └── features/             # Domain feature components & route views (implemented through Phase 3B Batch 3)
+│   │   └── features/             # Domain feature components & route views (implemented through Phase 3B Batch 4)
 │   │       ├── auth/
 │   │       ├── clients/
 │   │       ├── clientServices/   # Phase 3B Batch 2: Enrollments, checklists, recurrence & portal views
 │   │       ├── filings/          # Phase 3B Batch 3: Compliance filing directory, details, state machine, timeline & portal
 │   │       ├── services/         # Phase 3B Batch 1: Service catalog, checklists & shared filter hooks
 │   │       ├── staff/
+│   │       ├── tasks/            # Phase 3B Batch 4: Task directory, details, timeline, dialogs & filing integration
 │   │       ├── users/
 │   │       ├── workspace/
 │   │       ├── system/
 │   │       ├── documents/        # Planned (Phase 4)
-│   │       ├── tasks/            # Planned (Phase 3B Batch 4)
 │   │       ├── calendar/         # Planned (Phase 5)
 │   │       ├── notifications/    # Planned (Phase 5)
 │   │       ├── analytics/        # Planned (Phase 6)
@@ -59,7 +59,7 @@ ca-firm-workspace/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma         # 25 Prisma models (16 active through Phase 3B Batch 3; 9 schema-ready for 3B Batch 4 & 4–6)
+    │   ├── schema.prisma         # 25 Prisma models (17 active through Phase 3B Batch 4; 8 schema-ready for Phases 4–6)
     │   ├── migrations/           # 6 applied MySQL migrations
     │   └── seed.js               # Planned optional dev seed (not yet created)
     ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
@@ -83,8 +83,8 @@ ca-firm-workspace/
     │       ├── checklists/       # Phase 3B Batch 1: Checklist templates, items CRUD, reordering & defaults
     │       ├── clientServices/   # Phase 3B Batch 2: Client-service enrollment, checklists & recurrence rules
     │       ├── filings/          # Phase 3B Batch 3: Manual filings, canonical periods, metadata edits, state machine & history
+    │       ├── tasks/            # Phase 3B Batch 4: Standalone & filing-linked tasks, transitions, locks & history
     │       ├── documents/        # Planned (Phase 4)
-    │       ├── tasks/            # Planned (Phase 3B Batch 4)
     │       ├── calendar/         # Planned (Phase 5)
     │       ├── comments/         # Planned (Phase 5)
     │       ├── notifications/    # Phase 2B partial: delivery.service.js only (in-app DB notifications planned Phase 5)
@@ -128,8 +128,8 @@ Every endpoint enforces two layers:
 1. **Role Guard (`requireRole([...])`)**: Coarse-grained role check (`ADMIN`, `STAFF`, `CLIENT`).
 2. **Scope Guard (Service / Middleware)**:
    - `ADMIN`: Firm-wide access.
-   - `STAFF`: Verified against `ClientAssignment` (`clientId`, `staffId`, `isActive: true`) or direct assignment on `Task` / `Filing`. Unassigned client records return `403 Forbidden`.
-   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Queries explicitly filter `clientVisible = true` where applicable (e.g., comments).
+   - `STAFF`: Verified against active `ClientAssignment` (`clientId`, `staffProfileId`, `isActive: true`) and/or current `Filing.assignedStaffId` / `Task` ownership rules (for tasks, non-responsible assigned staff can read accessible client tasks, while edits/transitions require current responsibility and `STAFF` cancellation requires both `createdById === actor.id` and `assignedToId === staffProfile.id`). Unassigned client records return `403 Forbidden`.
+   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Internal operational modules such as `/api/v1/tasks*`, `/api/v1/filings/:id/tasks`, and `/api/v1/clients/:id/tasks` are blocked (`403`), and portal DTOs strip confidential metadata (`notes`, `internalSummary`, internal history reasons).
 
 ### 4.4 File Upload & Storage Isolation
 - **Private Storage**: Uploaded documents and filing acknowledgements are stored in `server/storage/documents/` and `server/storage/acknowledgements/` using UUID-based filenames (e.g., `<uuid>.pdf`).

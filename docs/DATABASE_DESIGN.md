@@ -10,7 +10,7 @@
 ---
 
 ## 2. Schema Entities, Columns, Constraints & Indexes
-*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3**, **models 13–14 (`filings`, `filing_status_history`) in Section 2.4**, and **`audit_logs` in Section 2.6** — **16 models total** — are active through **Phase 3B Batch 3**; the remaining **9 models** (`filing_acknowledgements`, Section **2.5**, and `tasks`/`comments`/`notifications`) are **schema-ready in MySQL and reserved for Phase 3B Batch 4 and Phases 4–6**.)*
+*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3**, **models 13–14 (`filings`, `filing_status_history`) in Section 2.4**, **`tasks` (model 21) and `audit_logs` (model 24) in Section 2.6** — **17 models total** — are active through **Phase 3B Batch 4**; the remaining **8 models** (`filing_acknowledgements`, Section **2.5**, and `comments`/`notifications`) are **schema-ready in MySQL and reserved for Phases 4–6**.)*
 
 ### 2.1 Identity, Sessions & Onboarding
 1. **`users`** (`User`)
@@ -84,9 +84,9 @@
     - `id` (PK, UUID), `requestItemId` (FK → `request_items.id` ON DELETE CASCADE), `documentVersionId` (FK → `document_versions.id` ON DELETE CASCADE), `reviewerId` (FK → `users.id`), `decision` (Enum: `UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED`), `remarks` (Text, nullable), `reviewedAt` (DateTime, default `now()`).
     - Indexes: `(requestItemId, reviewedAt)`.
 
-### 2.6 Tasks, Collaboration, Notifications & Audit *(Schema-Ready — Planned Phase 3B / Phase 5; `audit_logs` Active Since Phase 2A)*
-21. **`tasks`** (`Task`)
-    - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `title` (VarChar(200)), `description` (Text, nullable), `status` (Enum: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `CANCELLED`), `priority` (Enum: `LOW`, `MEDIUM`, `HIGH`, `URGENT`, default `MEDIUM`), `assignedToId` (FK → `staff_profiles.id` ON DELETE SET NULL, nullable), `createdById` (FK → `users.id`), `dueDate` (DateTime, nullable), `completedAt` (DateTime, nullable), `createdAt`, `updatedAt`.
+### 2.6 Tasks, Collaboration, Notifications & Audit *(`tasks` Active in Phase 3B Batch 4 — Zero New Migration; `audit_logs` Active Since Phase 2A; `comments` & `notifications` Schema-Ready for Phase 5)*
+21. **`tasks`** (`Task`) *(Active in Phase 3B Batch 4 — reused with no schema migration; `taskType` is derived at the DTO layer as `FILING_LINKED` when `filingId != null` or `CLIENT_STANDALONE` when `filingId == null`)*
+    - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `title` (VarChar(200)), `description` (Text, nullable), `status` (Enum: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `CANCELLED`), `priority` (Enum: `LOW`, `MEDIUM`, `HIGH`, `URGENT`, default `MEDIUM`), `assignedToId` (FK → `staff_profiles.id` ON DELETE SET NULL, nullable), `createdById` (FK → `users.id`), `dueDate` (DateTime, nullable — validated and compared in UTC), `completedAt` (DateTime, nullable), `createdAt`, `updatedAt`.
     - Indexes: `(assignedToId, status)`, `(filingId, status)`, `(dueDate)`.
 22. **`comments`** (`Comment`)
     - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `documentRequestId` (FK → `document_requests.id` ON DELETE CASCADE, nullable), `authorId` (FK → `users.id`), `visibility` (Enum: `CLIENT_VISIBLE`, `INTERNAL_ONLY`, default `INTERNAL_ONLY`), `body` (Text), `createdAt`, `updatedAt`.
@@ -113,6 +113,7 @@
    4. `20261216004000_add_client_contact_onboarding_fields` — `Client.contactPerson`, `Client.onboardingDate`, and `(entityType, status)` index.
    5. `20261217000000_add_client_service_status_and_checklist` — `ClientServiceStatus` enum, `client_services.status`, nullable `client_services.checklistTemplateId` (`ON DELETE SET NULL`), supporting indexes, and safe `CASE` backfill keeping existing `isActive = false` rows out of `ACTIVE`.
    6. `20261217150000_add_filing_checklist_notes_and_strict_enrollment` — Adds nullable `filings.checklistTemplateId` (`CHAR(36)`, FK → `checklist_templates.id` `ON DELETE SET NULL`) and `filings.notes` (`TEXT`), changes `filings.clientServiceId` to `NOT NULL` with `filings_clientServiceId_fkey` `ON DELETE RESTRICT`, and adds indexes `(serviceId, status)`, `(clientServiceId, status)`, `(checklistTemplateId)`, and `(filingPeriodKey)`.
+   *(Batch 4 introduced **no new migration** — it activates the existing `tasks` table cleanly atop migration 6.)*
 
 ---
 

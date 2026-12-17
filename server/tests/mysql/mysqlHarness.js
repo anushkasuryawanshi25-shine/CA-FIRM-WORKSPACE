@@ -189,10 +189,10 @@ export async function runConcurrent(tasks) {
  */
 export async function cleanupTempTestFixtures(
   prisma,
-  { serviceIds = [], templateIds = [], clientIds = [], clientServiceIds = [], filingIds = [], userIds = [] }
+  { serviceIds = [], templateIds = [], clientIds = [], clientServiceIds = [], filingIds = [], taskIds = [], userIds = [] }
 ) {
   const entityIds = [
-    ...new Set([...serviceIds, ...templateIds, ...clientIds, ...clientServiceIds, ...filingIds, ...userIds]),
+    ...new Set([...serviceIds, ...templateIds, ...clientIds, ...clientServiceIds, ...filingIds, ...taskIds, ...userIds]),
   ];
 
   // Collect any checklist item IDs under tracked templates so their audit logs are cleaned up too
@@ -242,7 +242,30 @@ export async function cleanupTempTestFixtures(
     trackedAssignmentIds = assignments.map((a) => a.id);
   }
 
-  const allAuditTargets = [...entityIds, ...itemIds, ...trackedFilingIds, ...trackedAssignmentIds, ...staffProfileIds];
+  const trackedTaskSet = new Set(taskIds);
+  if (clientIds.length > 0 || trackedFilingIds.length > 0 || userIds.length > 0) {
+    const relatedTasks = await prisma.task.findMany({
+      where: {
+        OR: [
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
+          ...(trackedFilingIds.length > 0 ? [{ filingId: { in: trackedFilingIds } }] : []),
+          ...(userIds.length > 0 ? [{ createdById: { in: userIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    for (const t of relatedTasks) trackedTaskSet.add(t.id);
+  }
+  const trackedTaskIds = [...trackedTaskSet];
+
+  const allAuditTargets = [
+    ...entityIds,
+    ...itemIds,
+    ...trackedFilingIds,
+    ...trackedTaskIds,
+    ...trackedAssignmentIds,
+    ...staffProfileIds,
+  ];
 
   if (allAuditTargets.length > 0 || userIds.length > 0 || clientIds.length > 0) {
     await prisma.auditLog.deleteMany({
@@ -253,6 +276,12 @@ export async function cleanupTempTestFixtures(
           ...(userIds.length > 0 ? [{ actorUserId: { in: userIds } }] : []),
         ],
       },
+    });
+  }
+
+  if (trackedTaskIds.length > 0) {
+    await prisma.task.deleteMany({
+      where: { id: { in: trackedTaskIds } },
     });
   }
 

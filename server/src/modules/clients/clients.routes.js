@@ -36,6 +36,7 @@ import {
 } from './clients.controller.js';
 import { nestedClientServicesRouter } from '../clientServices/clientServices.routes.js';
 import { nestedClientFilingsRouter } from '../filings/filings.routes.js';
+import { nestedClientTasksRouter } from '../tasks/tasks.routes.js';
 
 const router = Router();
 
@@ -102,5 +103,8 @@ router.use('/:clientId/services', nestedClientServicesRouter);
 
 // Client-wise filing management (Phase 3B Batch 3)
 router.use('/:clientId/filings', nestedClientFilingsRouter);
+
+// Client-wise task management (Phase 3B Batch 4)
+router.use('/:clientId/tasks', nestedClientTasksRouter);
 
 export default router;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
+import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, KeyRound, LayoutDashboard, ListTodo, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -13,6 +13,7 @@ const ROLE_NAV_ITEMS = {
     { to: '/admin/clients', label: 'Clients', icon: Building2, end: false },
     { to: '/admin/services', label: 'Services & Checklists', icon: ClipboardCheck, end: false },
     { to: '/admin/filings', label: 'Filings', icon: FileCheck2, end: false },
+    { to: '/admin/tasks', label: 'Tasks', icon: ListTodo, end: false },
     { to: '/admin/staff', label: 'Staff Directory', icon: Briefcase, end: true },
     { to: '/admin/users', label: 'User Management', icon: Users, end: true },
     { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
@@ -23,6 +24,7 @@ const ROLE_NAV_ITEMS = {
     { to: '/staff/clients', label: 'My Clients', icon: Building2, end: false },
     { to: '/staff/services', label: 'Services & Checklists', icon: ClipboardCheck, end: false },
     { to: '/staff/filings', label: 'Filings', icon: FileCheck2, end: false },
+    { to: '/staff/tasks', label: 'Tasks', icon: ListTodo, end: false },
     { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
   ],
 };
