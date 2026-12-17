@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 
-export async function fetchUsersRequest(params) {
-  const response = await apiClient.get('/users', { params });
+export async function fetchUsersRequest(params, options = {}) {
+  const response = await apiClient.get('/users', { params, signal: options.signal });
   return {
     users: response.data.data.users,
     meta: response.data.meta,

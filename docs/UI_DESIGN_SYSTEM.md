@@ -66,7 +66,7 @@
 ---
 
 ## 4. Distinct Role Experiences & Layouts
-*(Target full-product layout specification; currently implemented navigation in `WorkspaceShell.jsx` and `ClientShell.jsx` exposes completed Phases 1–3B Batch 2 routes: Admin Overview/Clients/Services & Checklists/Service Enrollments/Staff/Users/Password/Diagnostics, Staff Overview/My Clients/Services & Checklists/Service Enrollments/Password, and Client Overview/My Organization/Enrolled Services/Password. Filter toolbars in catalog and enrollment views use a uniform two-row responsive layout: `grid gap-3 sm:grid-cols-2 lg:grid-cols-12` for search/filter/sort controls and `flex flex-wrap items-center justify-end gap-2` for `Clear Filters`/`Search` actions so controls do not collide on narrow widths. Unimplemented Phase 3B Batch 3–6 routes remain hidden.)*
+*(Target full-product layout specification; currently implemented navigation in `WorkspaceShell.jsx` and `ClientShell.jsx` exposes completed Phases 1–3B Batch 3 routes: Admin Overview/Clients/Services & Checklists/Service Enrollments/Filings/Staff/Users/Password/Diagnostics, Staff Overview/My Clients/Services & Checklists/Service Enrollments/Filings/Password, and Client Overview/My Organization/Enrolled Services/My Filings/Password. Filter toolbars in catalog, enrollment, and filing views use a uniform multi-control responsive layout with `min-w-0` grid tracks, wrapping button actions, and `h-auto whitespace-normal` stacked transition buttons where labels wrap. Unimplemented Phase 3B Batch 4 and Phase 4–6 routes remain hidden.)*
 
 ### 4.1 Admin / CA Experience (`AppShell`)
 - **Sidebar Navigation**:

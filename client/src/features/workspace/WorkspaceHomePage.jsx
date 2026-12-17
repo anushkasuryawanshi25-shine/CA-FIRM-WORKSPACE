@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, Briefcase, Building2, ClipboardCheck, KeyRound, LogOut, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, KeyRound, LogOut, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -69,6 +69,12 @@ export function WorkspaceHomePage() {
                 </Link>
               </Button>
               <Button asChild variant="outline" size="md">
+                <Link to="/admin/filings">
+                  <FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Filings
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
                 <Link to="/admin/staff">
                   <Briefcase className="h-4 w-4 text-teal" aria-hidden="true" />
                   Staff Directory
@@ -100,6 +106,12 @@ export function WorkspaceHomePage() {
                 <Link to="/staff/services">
                   <ClipboardCheck className="h-4 w-4 text-teal" aria-hidden="true" />
                   Services &amp; Checklists
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
+                <Link to="/staff/filings">
+                  <FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Filings
                 </Link>
               </Button>
             </>
@@ -165,8 +177,9 @@ export function WorkspaceHomePage() {
               State-changing API requests are guarded by double-submit CSRF verification and server-side RBAC.
             </p>
             <p className="py-1 text-slate-500">
-              Client profiles, staff assignments, and role-scoped access controls are active. Services, Filings, and
-              Document workflows will be added in subsequent phases.
+              Client profiles, staff assignments, service catalogs, checklist templates, client-service enrollments, and
+              filing lifecycle workflows are active. Task tracking and document collection workflows will be added in
+              subsequent phases.
             </p>
           </CardContent>
         </Card>

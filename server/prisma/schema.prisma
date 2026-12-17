@@ -399,6 +399,7 @@ model ChecklistTemplate {
   createdBy      User            @relation("ChecklistCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   items          ChecklistItem[]
   clientServices ClientService[]
+  filings        Filing[]
 
   @@index([serviceId, isDefaultForService, isActive])
   @@map("checklist_templates")
@@ -476,7 +477,8 @@ model Filing {
   id                   String         @id @default(uuid()) @db.Char(36)
   clientId             String         @db.Char(36)
   serviceId            String         @db.Char(36)
-  clientServiceId      String?        @db.Char(36)
+  clientServiceId      String         @db.Char(36)
+  checklistTemplateId  String?        @db.Char(36)
   assignedStaffId      String?        @db.Char(36)
   reviewerAdminId      String?        @db.Char(36)
   filingPeriodKey      String         @db.VarChar(40)
@@ -493,26 +495,32 @@ model Filing {
   filedAt              DateTime?
   completedAt          DateTime?
   cancelledAt          DateTime?
+  notes                String?        @db.Text
   createdById          String         @db.Char(36)
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 
-  client           Client                  @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  service          Service                 @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  clientService    ClientService?          @relation(fields: [clientServiceId], references: [id], onDelete: SetNull)
-  assignedStaff    StaffProfile?           @relation("FilingAssignedStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
-  reviewerAdmin    User?                   @relation("FilingReviewer", fields: [reviewerAdminId], references: [id], onDelete: SetNull)
-  createdBy        User                    @relation("FilingCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  statusHistory    FilingStatusHistory[]
-  acknowledgements FilingAcknowledgement[]
-  documentRequests DocumentRequest[]
-  documents        Document[]
-  tasks            Task[]
-  comments         Comment[]
+  client            Client                  @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  service           Service                 @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  clientService     ClientService           @relation(fields: [clientServiceId], references: [id], onDelete: Restrict)
+  checklistTemplate ChecklistTemplate?      @relation(fields: [checklistTemplateId], references: [id], onDelete: SetNull)
+  assignedStaff     StaffProfile?           @relation("FilingAssignedStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  reviewerAdmin     User?                   @relation("FilingReviewer", fields: [reviewerAdminId], references: [id], onDelete: SetNull)
+  createdBy         User                    @relation("FilingCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  statusHistory     FilingStatusHistory[]
+  acknowledgements  FilingAcknowledgement[]
+  documentRequests  DocumentRequest[]
+  documents         Document[]
+  tasks             Task[]
+  comments          Comment[]
 
   @@unique([clientServiceId, filingPeriodKey])
   @@index([clientId, status])
+  @@index([serviceId, status])
+  @@index([clientServiceId, status])
+  @@index([checklistTemplateId])
   @@index([assignedStaffId, status])
+  @@index([filingPeriodKey])
   @@index([statutoryDueDate])
   @@index([internalDueDate])
   @@index([delayRisk])

@@ -12,10 +12,10 @@ Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks
 | Manage Client Assignments | Full | None | None |
 | Manage Services & Checklist Templates | Full | Read-only | None |
 | Enroll Client in Service + Recurrence | Full | Read-only (Assigned active clients / active services) | View Own (Redacted DTO) |
-| Create/Update Filings | Full | Assigned | View Own |
-| Transition Filing: `Under CA Review` → `Ready to File` | Full | None (CA Approval Gate) | None |
-| Transition Filing: `Filed` → `Completed` | Full (Evidence required) | Only if `canCompleteFilings` policy or Admin-only (Default: Admin-only CA sign-off; Staff can mark `Filed` with evidence) | None |
-| Cancel / Reopen Filing | Full | None | None |
+| Create/Update Filings | Full (any eligible enrollment; full metadata pre-`FILED`, `notes` only in `FILED`, locked in `COMPLETED`/`CANCELLED`) | Assigned active client (`POST /filings` auto-assigns self); Responsible assigned filings (`PATCH` `priority`, `internalDueDate`, `notes` in prep states; `notes` only in `ON_HOLD`; locked in `UNDER_CA_REVIEW`/`READY_TO_FILE`/`FILED`/`COMPLETED`/`CANCELLED`) | View Own Linked Non-Inactive Clients (Redacted DTO; no mutations) |
+| Transition Filing: Preparation & Review Submit (`CREATED` ↔ `AWAITING_DOCUMENTS` → `READY_FOR_PREPARATION` → `IN_PREPARATION` → `UNDER_CA_REVIEW`, `CORRECTION_REQUIRED` → `IN_PREPARATION` / `AWAITING_DOCUMENTS`, Prep-Stage `ON_HOLD` & Resume) | Full | Responsible assigned filings on active clients (`STAFF` cannot resume `ON_HOLD` from `UNDER_CA_REVIEW` or `READY_TO_FILE`) | None |
+| Transition Filing: CA Approval, Correction Request, External Filing & Completion (`UNDER_CA_REVIEW` → `READY_TO_FILE` / `CORRECTION_REQUIRED`, `READY_TO_FILE` → `FILED` / `CORRECTION_REQUIRED`, `FILED` → `COMPLETED`) | Full (Admin-only CA & filing sign-off; explicit `filedAt` manual confirmation on `READY_TO_FILE -> FILED`) | None (Admin-only CA approval & external submission checkpoints) | None |
+| Cancel / Reopen Filing | Full (`CANCELLED` from non-filed active/hold states; `CANCELLED -> CREATED` reopen when operational) | None | None |
 | Create/Manage Document Requests | Full | Assigned | View Own |
 | Upload Documents (Portal) | Full (Staff/Admin on behalf) | Assigned (Offline on behalf) | Own |
 | Review Document Items (`Accept` / `Reject`) | Full | Assigned | None |
@@ -26,49 +26,61 @@ Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks
 | Operational Intelligence & Exports | Full | Assigned scope summary | None |
 | View Audit Logs | Full | None | None |
 
-> **Governance Decision**: Moving a filing out of `Under CA Review` to `Ready to File` and closing a filing as `Completed` are CA/Admin approval checkpoints by default. Staff may prepare filings, submit them for CA review, and record external filing submission (`Ready to File` → `Filed` with acknowledgement details), while `ADMIN` performs final `Completed` verification (or both `ADMIN` and `STAFF` can mark `Filed` once evidence is attached). Every rule is enforced on the backend.
+> **Governance Decision (Batch 3 Implemented)**: Moving a filing through `UNDER_CA_REVIEW` approval/correction, recording manual external submission (`READY_TO_FILE -> FILED`), closing a filing as `COMPLETED`, putting `UNDER_CA_REVIEW`/`READY_TO_FILE` filings on hold or resuming them, and cancelling/reopening filings are strictly **`ADMIN`-only** checkpoints in Batch 3. Responsible `STAFF` execute preparation workflow transitions (`CREATED`, `AWAITING_DOCUMENTS`, `READY_FOR_PREPARATION`, `IN_PREPARATION`, `CORRECTION_REQUIRED`, and prep-stage `ON_HOLD`/resume) and submit for CA review. Note: `FILED` does not transition back to `CORRECTION_REQUIRED` in Batch 3 (`FILED -> COMPLETED` only); document-request item acceptance gates and `FilingAcknowledgement` attachment gates are deferred to Phases 4–5 and replaced in Batch 3 with explicit transition confirmation booleans (`confirmDocumentReadiness`, `confirmPreparationComplete`, `confirmExternalSubmission`, `confirmFilingWorkComplete`). Every rule is enforced inside `filings.transitions.js` and `filings.service.js`.
 
 ---
 
-## 2. Filing Lifecycle State Machine *(Planned — Phase 3B / Evidence Gate in Phase 5)*
+## 2. Filing Lifecycle State Machine *(Implemented — Phase 3B Batch 3; Document & Evidence Gates Planned Phases 4–5)*
 
 ### 2.1 Primary Happy Path
 `CREATED` → `AWAITING_DOCUMENTS` → `READY_FOR_PREPARATION` → `IN_PREPARATION` → `UNDER_CA_REVIEW` → `READY_TO_FILE` → `FILED` → `COMPLETED`
 
 ### 2.2 Controlled Exception States
-- `ON_HOLD`: Paused due to client non-response, regulatory deferral, or pending clarification.
-- `CORRECTION_REQUIRED`: Returned from `UNDER_CA_REVIEW` (or `READY_TO_FILE` / `FILED` if revised return needed) back into preparation.
-- `CANCELLED`: Terminal (unless explicitly reopened by `ADMIN` to `CREATED` with reason) when a filing is not applicable for that period.
+- `ON_HOLD`: Paused while preserving the exact non-hold state in `previousActiveStatus`. Can only resume to that exact `previousActiveStatus` (or transition to `CANCELLED` by `ADMIN`), clearing `previousActiveStatus` upon resume/cancel.
+- `CORRECTION_REQUIRED`: Returned by `ADMIN` from `UNDER_CA_REVIEW` or `READY_TO_FILE` with mandatory review reason; can move back to `IN_PREPARATION` (when an active assigned staff holds an active assignment) or `AWAITING_DOCUMENTS`.
+- `CANCELLED`: Soft terminal state (`cancelledAt = NOW()`). Retains its `(clientServiceId, filingPeriodKey)` unique row so duplicate creation for the same key is blocked, while allowing other non-overlapping keys; `ADMIN` may reopen `CANCELLED → CREATED` (clearing `cancelledAt`) when client/service/enrollment remain `OPERATIONAL`, staff/reviewer (if retained) remain active/assigned, and the period still falls within enrollment dates without colliding with active filings.
 
-### 2.3 Allowed Transitions Table (Enforced in `filings.service.js`)
-| From Status | Allowed To Status | Permitted Roles | Mandatory Preconditions |
-|---|---|---|---|
-| `CREATED` | `AWAITING_DOCUMENTS` | `ADMIN`, `STAFF` | None (auto-transitions when document request is issued) |
-| `CREATED` | `READY_FOR_PREPARATION` | `ADMIN`, `STAFF` | Allowed when service requires no client documents |
-| `CREATED` | `ON_HOLD`, `CANCELLED` | `ADMIN` (Hold: `ADMIN`/`STAFF`) | Non-empty `reason` required |
-| `AWAITING_DOCUMENTS` | `READY_FOR_PREPARATION` | `ADMIN`, `STAFF` | All **mandatory** checklist items in active request(s) are `ACCEPTED` (or `ADMIN` explicit override with logged reason) |
-| `AWAITING_DOCUMENTS` | `ON_HOLD`, `CANCELLED` | `ADMIN` (Hold: `ADMIN`/`STAFF`) | Non-empty `reason` required |
-| `READY_FOR_PREPARATION` | `IN_PREPARATION` | `ADMIN`, `STAFF` | Filing has an assigned preparer (`assignedStaffId`) |
-| `READY_FOR_PREPARATION` | `AWAITING_DOCUMENTS` | `ADMIN`, `STAFF` | Reason required (e.g., additional document needed) |
-| `IN_PREPARATION` | `UNDER_CA_REVIEW` | `ADMIN`, `STAFF` | Zero blocking open `BLOCKED` tasks on the filing |
-| `IN_PREPARATION` | `AWAITING_DOCUMENTS`, `ON_HOLD` | `ADMIN`, `STAFF` | Reason required |
-| `UNDER_CA_REVIEW` | `READY_TO_FILE` | `ADMIN` only | CA approval note optional |
-| `UNDER_CA_REVIEW` | `CORRECTION_REQUIRED` | `ADMIN` only | Non-empty review rejection `reason` required |
-| `CORRECTION_REQUIRED` | `IN_PREPARATION` | `ADMIN`, `STAFF` | Staff acknowledges correction |
-| `CORRECTION_REQUIRED` | `AWAITING_DOCUMENTS` | `ADMIN`, `STAFF` | Reason required |
-| `READY_TO_FILE` | `FILED` | `ADMIN`, `STAFF` | Must record at least one `FilingAcknowledgement` (ARN/SRN/Acknowledgement No. + `filedAt`) OR provide evidence payload in transition |
-| `READY_TO_FILE` | `CORRECTION_REQUIRED`, `ON_HOLD` | `ADMIN` | Reason required |
-| `FILED` | `COMPLETED` | `ADMIN` only | At least one verified `FilingAcknowledgement` with acknowledgement reference number AND attached receipt document (`documentId` / file) unless service config marks receipt file optional |
-| `FILED` | `CORRECTION_REQUIRED` | `ADMIN` only | Reason required (e.g., revised filing needed) |
-| `ON_HOLD` | Previous non-hold active state (`AWAITING_DOCUMENTS`, `READY_FOR_PREPARATION`, `IN_PREPARATION`) | `ADMIN`, `STAFF` | Reason required |
-| `ON_HOLD` | `CANCELLED` | `ADMIN` only | Reason required |
-| `CANCELLED` | `CREATED` | `ADMIN` only | Explicit reopen reason required |
+### 2.3 Authoritative Transition Matrix (Enforced in `filings.transitions.js`)
+| From Status | Allowed To Status | `actionType` | Permitted Roles | Reason / Preconditions & Confirmations |
+|---|---|---|---|---|
+| `CREATED` | `AWAITING_DOCUMENTS` | `REQUEST_DOCUMENTS_PHASE` | `ADMIN`, Responsible `STAFF` | Reason optional |
+| `CREATED` | `READY_FOR_PREPARATION` | `BYPASS_DOCUMENTS_FOR_PREPARATION` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required (`manualBypassDocumentCollection`) |
+| `CREATED` | `ON_HOLD` | `HOLD_FILING` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required; stores `previousActiveStatus = 'CREATED'` |
+| `CREATED` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required; sets `cancelledAt` |
+| `AWAITING_DOCUMENTS` | `READY_FOR_PREPARATION` | `CONFIRM_DOCUMENTS_READY` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` + explicit `confirmDocumentReadiness: true` *(Phase 4 will wire document item acceptance)* |
+| `AWAITING_DOCUMENTS` | `ON_HOLD` | `HOLD_FILING` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required; stores `previousActiveStatus` |
+| `AWAITING_DOCUMENTS` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `READY_FOR_PREPARATION` | `IN_PREPARATION` | `START_PREPARATION` | `ADMIN`, Responsible `STAFF` | Reason optional; requires active `assignedStaffId` with active `ClientAssignment` & `ACTIVE` user |
+| `READY_FOR_PREPARATION` | `AWAITING_DOCUMENTS` | `RETURN_TO_AWAITING_DOCUMENTS` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required |
+| `READY_FOR_PREPARATION` | `ON_HOLD` | `HOLD_FILING` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required |
+| `READY_FOR_PREPARATION` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `IN_PREPARATION` | `UNDER_CA_REVIEW` | `SUBMIT_FOR_CA_REVIEW` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` + `confirmPreparationComplete: true` + active assigned staff invariant *(Phase 3B Batch 4 adds `BLOCKED` task check when tasks ship)* |
+| `IN_PREPARATION` | `AWAITING_DOCUMENTS` | `RETURN_TO_AWAITING_DOCUMENTS` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required |
+| `IN_PREPARATION` | `ON_HOLD` | `HOLD_FILING` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required |
+| `IN_PREPARATION` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `UNDER_CA_REVIEW` | `READY_TO_FILE` | `CA_APPROVE` | `ADMIN` only | Reason optional; requires active assigned staff invariant; auto-assigns acting `ADMIN` if `reviewerAdminId` was unset |
+| `UNDER_CA_REVIEW` | `CORRECTION_REQUIRED` | `CA_REQUEST_CORRECTION` | `ADMIN` only | Meaningful `reason` required; records `reviewOutcome = 'CORRECTION_REQUIRED'` & acting reviewer |
+| `UNDER_CA_REVIEW` | `ON_HOLD` | `HOLD_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `UNDER_CA_REVIEW` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `CORRECTION_REQUIRED` | `IN_PREPARATION` | `RESUME_PREPARATION_FROM_CORRECTION` | `ADMIN`, Responsible `STAFF` | Reason optional; requires active assigned staff invariant |
+| `CORRECTION_REQUIRED` | `AWAITING_DOCUMENTS` | `RETURN_TO_AWAITING_DOCUMENTS` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required |
+| `CORRECTION_REQUIRED` | `ON_HOLD` | `HOLD_FILING` | `ADMIN`, Responsible `STAFF` | Meaningful `reason` required |
+| `CORRECTION_REQUIRED` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `READY_TO_FILE` | `FILED` | `RECORD_EXTERNAL_FILING` | `ADMIN` only | Meaningful `reason` + `confirmExternalSubmission: true` + optional non-future `filedAt` (`YYYY-MM-DD`, defaults UTC today; recorded manually by firm — no govt portal check) |
+| `READY_TO_FILE` | `CORRECTION_REQUIRED` | `CA_REQUEST_CORRECTION` | `ADMIN` only | Meaningful `reason` required |
+| `READY_TO_FILE` | `ON_HOLD` | `HOLD_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `READY_TO_FILE` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required |
+| `FILED` | `COMPLETED` | `MARK_COMPLETED` | `ADMIN` only | Meaningful `reason` + `confirmFilingWorkComplete: true` + valid non-null `filedAt` (`MISSING_EXTERNAL_FILING_DATE` if absent) *(Phase 5 adds verified `FilingAcknowledgement` attachment gate)* |
+| `ON_HOLD` | `previousActiveStatus` (`CREATED`, `AWAITING_DOCUMENTS`, `READY_FOR_PREPARATION`, `IN_PREPARATION`, `CORRECTION_REQUIRED`, `UNDER_CA_REVIEW`, `READY_TO_FILE`) | `RESUME_FROM_HOLD` | `ADMIN`, or Responsible `STAFF` if held from prep states (`CREATED`, `AWAITING_DOCUMENTS`, `READY_FOR_PREPARATION`, `IN_PREPARATION`, `CORRECTION_REQUIRED`); `ADMIN` only for `UNDER_CA_REVIEW` & `READY_TO_FILE` | Meaningful `reason` required; must target exact stored `previousActiveStatus`; clears `previousActiveStatus`; re-checks active staff invariant when resuming to `IN_PREPARATION`, `UNDER_CA_REVIEW`, or `READY_TO_FILE` |
+| `ON_HOLD` | `CANCELLED` | `CANCEL_FILING` | `ADMIN` only | Meaningful `reason` required; clears `previousActiveStatus` and sets `cancelledAt` |
+| `CANCELLED` | `CREATED` | `REOPEN_FILING` | `ADMIN` only | Meaningful `reason` required; requires `OPERATIONAL` client/service/enrollment, active retained staff/reviewer (if set), valid period bounds, and no period overlap; clears `cancelledAt` |
+| `COMPLETED` | *(none — terminal)* | — | — | Any outgoing transition rejected (`409 FILING_TERMINAL`) |
 
-Every transition executes inside `prisma.$transaction`:
-1. Validates transition legality, role permission, and domain preconditions.
-2. Updates `Filing.status` (and timestamps like `filedAt`, `completedAt`).
-3. Inserts immutable `FilingStatusHistory` row (`fromStatus`, `toStatus`, `changedById`, `reason`, `metadata`).
-4. Inserts `AuditLog` entry and creates `Notification` records for relevant assignees/clients.
+Every transition executes inside a `Serializable` `prisma.$transaction` with `FOR UPDATE` row locking (`Client -> Service -> ChecklistTemplate -> ClientService -> Staff/Users -> Filing`) and optimistic concurrency validation (`expectedCurrentStatus`, `expectedUpdatedAt`):
+1. Validates staff responsibility, transition legality, role permission, explicit confirmations, non-future `filedAt`, and runtime invariants.
+2. Updates `Filing.status`, monotonic `updatedAt`, and lifecycle timestamps/reviewer attribution.
+3. Inserts an immutable `FilingStatusHistory` row (`fromStatus`, `toStatus`, `changedById`, `reason`, structured `metadata`).
+4. Inserts a transactional `AuditLog` entry (`FILING_STATUS_CHANGED`). *(Persistent `Notification` emission is planned for Phase 5.)*
 
 ---
 

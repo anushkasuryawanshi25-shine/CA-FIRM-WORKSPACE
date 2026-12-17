@@ -54,13 +54,17 @@ export function AuthProvider({ children }) {
     restoreSession();
   }, [restoreSession]);
 
-  const login = useCallback(async (credentials) => {
-    const data = await loginRequest(credentials);
-    setUser(data.user);
-    setStatus('authenticated');
-    setSessionExpired(false);
-    return data.user;
-  }, []);
+  const login = useCallback(
+    async (credentials) => {
+      const data = await loginRequest(credentials);
+      queryClient.clear();
+      setUser(data.user);
+      setStatus('authenticated');
+      setSessionExpired(false);
+      return data.user;
+    },
+    [queryClient]
+  );
 
   const logout = useCallback(async () => {
     try {

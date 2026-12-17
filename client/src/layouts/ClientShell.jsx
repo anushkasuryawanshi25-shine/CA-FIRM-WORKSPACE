@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Briefcase, Building2, KeyRound, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react';
+import { Briefcase, Building2, FileCheck2, KeyRound, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -72,6 +72,18 @@ export function ClientShell() {
               >
                 <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
                 Enrolled Services
+              </NavLink>
+              <NavLink
+                to="/client/filings"
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                    isActive ? 'bg-indigo-50 text-primary' : 'text-slate-600 hover:bg-slate-100 hover:text-navy'
+                  )
+                }
+              >
+                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                My Filings
               </NavLink>
               <NavLink
                 to="/change-password"

@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 
-export async function fetchStaffListRequest(params = {}) {
-  const response = await apiClient.get('/staff', { params });
+export async function fetchStaffListRequest(params = {}, options = {}) {
+  const response = await apiClient.get('/staff', { params, signal: options.signal });
   return response.data.data;
 }
 

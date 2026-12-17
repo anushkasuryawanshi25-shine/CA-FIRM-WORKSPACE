@@ -189,9 +189,11 @@ export async function runConcurrent(tasks) {
  */
 export async function cleanupTempTestFixtures(
   prisma,
-  { serviceIds = [], templateIds = [], clientIds = [], clientServiceIds = [], userIds = [] }
+  { serviceIds = [], templateIds = [], clientIds = [], clientServiceIds = [], filingIds = [], userIds = [] }
 ) {
-  const entityIds = [...new Set([...serviceIds, ...templateIds, ...clientIds, ...clientServiceIds, ...userIds])];
+  const entityIds = [
+    ...new Set([...serviceIds, ...templateIds, ...clientIds, ...clientServiceIds, ...filingIds, ...userIds]),
+  ];
 
   // Collect any checklist item IDs under tracked templates so their audit logs are cleaned up too
   let itemIds = [];
@@ -203,7 +205,44 @@ export async function cleanupTempTestFixtures(
     itemIds = items.map((i) => i.id);
   }
 
-  const allAuditTargets = [...entityIds, ...itemIds];
+  let trackedFilingIds = [...filingIds];
+  if (clientIds.length > 0 || clientServiceIds.length > 0) {
+    const relatedFilings = await prisma.filing.findMany({
+      where: {
+        OR: [
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
+          ...(clientServiceIds.length > 0 ? [{ clientServiceId: { in: clientServiceIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    trackedFilingIds = [...new Set([...trackedFilingIds, ...relatedFilings.map((f) => f.id)])];
+  }
+
+  let staffProfileIds = [];
+  if (userIds.length > 0) {
+    const profiles = await prisma.staffProfile.findMany({
+      where: { userId: { in: userIds } },
+      select: { id: true },
+    });
+    staffProfileIds = profiles.map((p) => p.id);
+  }
+
+  let trackedAssignmentIds = [];
+  if (clientIds.length > 0 || staffProfileIds.length > 0) {
+    const assignments = await prisma.clientAssignment.findMany({
+      where: {
+        OR: [
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
+          ...(staffProfileIds.length > 0 ? [{ staffProfileId: { in: staffProfileIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    trackedAssignmentIds = assignments.map((a) => a.id);
+  }
+
+  const allAuditTargets = [...entityIds, ...itemIds, ...trackedFilingIds, ...trackedAssignmentIds, ...staffProfileIds];
 
   if (allAuditTargets.length > 0 || userIds.length > 0 || clientIds.length > 0) {
     await prisma.auditLog.deleteMany({
@@ -214,6 +253,21 @@ export async function cleanupTempTestFixtures(
           ...(userIds.length > 0 ? [{ actorUserId: { in: userIds } }] : []),
         ],
       },
+    });
+  }
+
+  if (trackedFilingIds.length > 0) {
+    await prisma.filingStatusHistory.deleteMany({
+      where: { filingId: { in: trackedFilingIds } },
+    });
+    await prisma.filing.deleteMany({
+      where: { id: { in: trackedFilingIds } },
+    });
+  }
+
+  if (trackedAssignmentIds.length > 0) {
+    await prisma.clientAssignment.deleteMany({
+      where: { id: { in: trackedAssignmentIds } },
     });
   }
 
@@ -264,6 +318,11 @@ export async function cleanupTempTestFixtures(
     await prisma.accountToken.deleteMany({
       where: { userId: { in: userIds } },
     });
+    if (staffProfileIds.length > 0) {
+      await prisma.staffProfile.deleteMany({
+        where: { id: { in: staffProfileIds } },
+      });
+    }
     await prisma.user.deleteMany({
       where: { id: { in: userIds } },
     });

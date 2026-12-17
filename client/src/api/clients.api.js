@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 
-export async function fetchClientsRequest(params = {}) {
-  const response = await apiClient.get('/clients', { params });
+export async function fetchClientsRequest(params = {}, options = {}) {
+  const response = await apiClient.get('/clients', { params, signal: options.signal });
   return response.data.data;
 }
 
@@ -45,8 +45,11 @@ export async function unlinkClientPortalUserRequest(clientId, clientUserId) {
   return response.data.data;
 }
 
-export async function fetchClientAssignmentsRequest(clientId, params = {}) {
-  const response = await apiClient.get(`/clients/${clientId}/assignments`, { params });
+export async function fetchClientAssignmentsRequest(clientId, params = {}, options = {}) {
+  const response = await apiClient.get(`/clients/${clientId}/assignments`, {
+    params,
+    signal: options.signal,
+  });
   return response.data.data.assignments;
 }
 

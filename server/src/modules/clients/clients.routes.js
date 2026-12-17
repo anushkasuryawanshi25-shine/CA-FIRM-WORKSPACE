@@ -35,6 +35,7 @@ import {
   updateClientStatusHandler,
 } from './clients.controller.js';
 import { nestedClientServicesRouter } from '../clientServices/clientServices.routes.js';
+import { nestedClientFilingsRouter } from '../filings/filings.routes.js';
 
 const router = Router();
 
@@ -98,5 +99,8 @@ router.delete(
 
 // Client-service enrollments (Phase 3B Batch 2)
 router.use('/:clientId/services', nestedClientServicesRouter);
+
+// Client-wise filing management (Phase 3B Batch 3)
+router.use('/:clientId/filings', nestedClientFilingsRouter);
 
 export default router;

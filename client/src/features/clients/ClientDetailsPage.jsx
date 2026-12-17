@@ -29,6 +29,7 @@ import {
 import { fetchStaffListRequest } from '@/api/staff.api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ClientEnrolledServicesSection } from '@/features/clientServices/ClientEnrolledServicesSection';
+import { ClientFilingsSection } from '@/features/filings/ClientFilingsSection';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -583,6 +584,12 @@ export function ClientDetailsPage() {
       <ClientEnrolledServicesSection
         client={client}
         isAdmin={isAdmin}
+        basePath={isAdmin ? '/admin' : '/staff'}
+      />
+
+      {/* Client Compliance Filings Section (Phase 3B Batch 3) */}
+      <ClientFilingsSection
+        client={client}
         basePath={isAdmin ? '/admin' : '/staff'}
       />
 

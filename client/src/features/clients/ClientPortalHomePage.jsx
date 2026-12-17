@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Briefcase, Building2, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
+import { Briefcase, Building2, FileCheck2, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
 import { fetchClientsRequest } from '@/api/clients.api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -41,6 +41,12 @@ export function ClientPortalHomePage() {
             <Link to="/client/services">
               <Briefcase className="h-4 w-4 text-teal" aria-hidden="true" />
               Enrolled Services
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="md">
+            <Link to="/client/filings">
+              <FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" />
+              My Filings
             </Link>
           </Button>
           <Button asChild variant="outline" size="md">
@@ -147,8 +153,8 @@ export function ClientPortalHomePage() {
             </div>
           </CardHeader>
           <CardContent className="text-xs text-slate-600">
-            You can view only client entities explicitly mapped to your portal account by your CA firm. Document uploads
-            and filing tracking views will appear here in subsequent phases.
+            You can view only client entities, enrolled services, and compliance filing timelines explicitly mapped to
+            your portal account by your CA firm. Document request uploads will appear here in subsequent phases.
           </CardContent>
         </Card>
       </div>

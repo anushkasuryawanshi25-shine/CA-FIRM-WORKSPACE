@@ -36,16 +36,16 @@ ca-firm-workspace/
 │       ├── api/                  # Axios client, interceptors, endpoint modules
 │       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
 │       ├── layouts/              # AppShell (Admin/Staff), ClientShell, AuthLayout
-│       ├── features/             # Domain feature components & route views (implemented: auth, users, clients, staff, workspace, system)
+│   │   └── features/             # Domain feature components & route views (implemented through Phase 3B Batch 3)
 │   │       ├── auth/
 │   │       ├── clients/
 │   │       ├── clientServices/   # Phase 3B Batch 2: Enrollments, checklists, recurrence & portal views
+│   │       ├── filings/          # Phase 3B Batch 3: Compliance filing directory, details, state machine, timeline & portal
 │   │       ├── services/         # Phase 3B Batch 1: Service catalog, checklists & shared filter hooks
 │   │       ├── staff/
 │   │       ├── users/
 │   │       ├── workspace/
 │   │       ├── system/
-│   │       ├── filings/          # Planned (Phase 3B Batch 3+)
 │   │       ├── documents/        # Planned (Phase 4)
 │   │       ├── tasks/            # Planned (Phase 3B Batch 4)
 │   │       ├── calendar/         # Planned (Phase 5)
@@ -59,8 +59,8 @@ ca-firm-workspace/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma         # 25 Prisma models (14 active through Phase 3B Batch 2; 11 schema-ready for 3B Batch 3+ & 4–6)
-    │   ├── migrations/           # 5 applied MySQL migrations
+    │   ├── schema.prisma         # 25 Prisma models (16 active through Phase 3B Batch 3; 9 schema-ready for 3B Batch 4 & 4–6)
+    │   ├── migrations/           # 6 applied MySQL migrations
     │   └── seed.js               # Planned optional dev seed (not yet created)
     ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
     │   ├── documents/
@@ -82,7 +82,7 @@ ca-firm-workspace/
     │       ├── services/         # Phase 3B Batch 1: Service catalog CRUD & staff read-only filters
     │       ├── checklists/       # Phase 3B Batch 1: Checklist templates, items CRUD, reordering & defaults
     │       ├── clientServices/   # Phase 3B Batch 2: Client-service enrollment, checklists & recurrence rules
-    │       ├── filings/          # Planned (Phase 3B Batch 3)
+    │       ├── filings/          # Phase 3B Batch 3: Manual filings, canonical periods, metadata edits, state machine & history
     │       ├── documents/        # Planned (Phase 4)
     │       ├── tasks/            # Planned (Phase 3B Batch 4)
     │       ├── calendar/         # Planned (Phase 5)

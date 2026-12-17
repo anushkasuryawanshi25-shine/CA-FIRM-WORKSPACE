@@ -25,6 +25,10 @@ import { ServicesAndChecklistsPage } from '@/features/services/ServicesAndCheckl
 import { ChecklistDetailsPage } from '@/features/services/ChecklistDetailsPage';
 import { ServiceEnrollmentsPage } from '@/features/clientServices/ServiceEnrollmentsPage';
 import { ClientPortalServicesPage } from '@/features/clientServices/ClientPortalServicesPage';
+import { FilingsDirectoryPage } from '@/features/filings/FilingsDirectoryPage';
+import { FilingDetailsPage } from '@/features/filings/FilingDetailsPage';
+import { ClientPortalFilingsPage } from '@/features/filings/ClientPortalFilingsPage';
+import { ClientPortalFilingDetailsPage } from '@/features/filings/ClientPortalFilingDetailsPage';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
 
 const queryClient = new QueryClient({
@@ -72,6 +76,8 @@ export default function App() {
                     <Route path="/admin/services" element={<ServicesAndChecklistsPage />} />
                     <Route path="/admin/services/:serviceId/enrollments" element={<ServiceEnrollmentsPage />} />
                     <Route path="/admin/checklists/:id" element={<ChecklistDetailsPage />} />
+                    <Route path="/admin/filings" element={<FilingsDirectoryPage />} />
+                    <Route path="/admin/filings/:filingId" element={<FilingDetailsPage />} />
                     <Route path="/admin/staff" element={<StaffManagementPage />} />
                     <Route path="/admin/users" element={<UsersManagementPage />} />
                     <Route path="/system/diagnostics" element={<SystemStatusPage />} />
@@ -86,6 +92,8 @@ export default function App() {
                     <Route path="/staff/services" element={<ServicesAndChecklistsPage />} />
                     <Route path="/staff/services/:serviceId/enrollments" element={<ServiceEnrollmentsPage />} />
                     <Route path="/staff/checklists/:id" element={<ChecklistDetailsPage />} />
+                    <Route path="/staff/filings" element={<FilingsDirectoryPage />} />
+                    <Route path="/staff/filings/:filingId" element={<FilingDetailsPage />} />
                   </Route>
                 </Route>
 
@@ -94,6 +102,8 @@ export default function App() {
                     <Route path="/client" element={<ClientPortalHomePage />} />
                     <Route path="/client/profile" element={<ClientPortalProfilePage />} />
                     <Route path="/client/services" element={<ClientPortalServicesPage />} />
+                    <Route path="/client/filings" element={<ClientPortalFilingsPage />} />
+                    <Route path="/client/filings/:filingId" element={<ClientPortalFilingDetailsPage />} />
                   </Route>
                 </Route>
 
