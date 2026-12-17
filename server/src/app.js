@@ -11,6 +11,7 @@ import clientsRoutes from './modules/clients/clients.routes.js';
 import staffRoutes from './modules/staff/staff.routes.js';
 import servicesRoutes from './modules/services/services.routes.js';
 import checklistsRoutes from './modules/checklists/checklists.routes.js';
+import clientServicesRoutes from './modules/clientServices/clientServices.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { requireRole } from './middleware/authorize.middleware.js';
 import { csrfProtection } from './middleware/csrf.middleware.js';
@@ -52,6 +53,9 @@ export function createApp() {
   // Service catalog & checklist template endpoints (Phase 3B Batch 1)
   app.use('/api/v1/services', servicesRoutes);
   app.use('/api/v1/checklists', checklistsRoutes);
+
+  // Client-service enrollment endpoints (Phase 3B Batch 2)
+  app.use('/api/v1/client-services', clientServicesRoutes);
 
   // Admin-protected system diagnostics endpoint
   app.get(

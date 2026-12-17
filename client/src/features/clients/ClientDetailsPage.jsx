@@ -28,6 +28,7 @@ import {
 } from '@/api/clients.api';
 import { fetchStaffListRequest } from '@/api/staff.api';
 import { useAuth } from '@/features/auth/AuthContext';
+import { ClientEnrolledServicesSection } from '@/features/clientServices/ClientEnrolledServicesSection';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -577,6 +578,13 @@ export function ClientDetailsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Enrolled Services & Recurrence Section (Phase 3B Batch 2) */}
+      <ClientEnrolledServicesSection
+        client={client}
+        isAdmin={isAdmin}
+        basePath={isAdmin ? '/admin' : '/staff'}
+      />
 
       {/* Admin-only Recent Activity Audit History */}
       {isAdmin && (

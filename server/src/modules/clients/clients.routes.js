@@ -34,6 +34,7 @@ import {
   updateClientPortalUserHandler,
   updateClientStatusHandler,
 } from './clients.controller.js';
+import { nestedClientServicesRouter } from '../clientServices/clientServices.routes.js';
 
 const router = Router();
 
@@ -94,5 +95,8 @@ router.delete(
   validate(clientAssignmentParamSchema),
   asyncHandler(removeClientAssignmentHandler)
 );
+
+// Client-service enrollments (Phase 3B Batch 2)
+router.use('/:clientId/services', nestedClientServicesRouter);
 
 export default router;

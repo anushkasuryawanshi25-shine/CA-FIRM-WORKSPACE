@@ -11,7 +11,7 @@ Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks
 | Create/Edit Clients | Full | None (View Assigned) | View Own Profile |
 | Manage Client Assignments | Full | None | None |
 | Manage Services & Checklist Templates | Full | Read-only | None |
-| Enroll Client in Service + Recurrence | Full | None | None |
+| Enroll Client in Service + Recurrence | Full | Read-only (Assigned active clients / active services) | View Own (Redacted DTO) |
 | Create/Update Filings | Full | Assigned | View Own |
 | Transition Filing: `Under CA Review` → `Ready to File` | Full | None (CA Approval Gate) | None |
 | Transition Filing: `Filed` → `Completed` | Full (Evidence required) | Only if `canCompleteFilings` policy or Admin-only (Default: Admin-only CA sign-off; Staff can mark `Filed` with evidence) | None |
@@ -110,14 +110,26 @@ Every transition executes inside `prisma.$transaction`:
 
 ---
 
-## 5. Recurring Filing Generation Workflow
-1. `ClientService` stores active service enrollment for a client along with an optional `RecurrenceRule` (`MONTHLY`, `QUARTERLY`, `ANNUAL`, `CUSTOM_CRON`, `dayOfMonthTrigger`, `statutoryDueDayOffset`, `internalDueDayOffset`).
-2. `node-cron` runs daily (e.g., `01:00` server time) — and `ADMIN` can also trigger a manual run via `POST /api/v1/filings/recurring/run`.
-3. For each active `ClientService` with `RecurrenceRule.isActive = true`:
+## 4C. Client-Service Enrollment Lifecycle & Effective Eligibility (Phase 3B Batch 2)
+1. **Enrollment Eligibility & Checklist Selection**: `ADMIN` enrolls non-`INACTIVE` clients into active `Service` catalog entries (`POST /api/v1/clients/:clientId/services`). When `checklistTemplateId` is omitted, the service's active default `ChecklistTemplate` is automatically suggested and persisted; active service-linked or generic alternatives (or `null` for unattached) are allowed, while unrelated or inactive templates are rejected. Subsequent service default changes or template deactivations never erase or silently overwrite historical enrollments.
+2. **Lifecycle Transitions (`ACTIVE` ↔ `PAUSED` → `DISCONTINUED` → `ACTIVE`)**:
+   - `PAUSED` suspends the engagement (`isActive = false`, `recurrenceRule.isActive = false`) while keeping configuration and history intact.
+   - `DISCONTINUED` retires the mandate non-destructively (recording `endDate` if unset, disabling recurrence, and blocking direct `PATCH /client-services/:id` edits).
+   - Explicit reactivation (`DISCONTINUED → ACTIVE`) reuses the canonical `(clientId, serviceId)` record (no duplicate rows), clearing stale past discontinuation dates unless supplied, and revalidating client, service, checklist template, dates, and recurrence settings.
+3. **Operational Effective-Date Semantics**: `computeEffectiveEligibility` computes `isCurrentlyOperational` and `effectiveState` (`OPERATIONAL`, `SCHEDULED` for future `startDate`, `EXPIRED` for passed `endDate`, `PAUSED`, `DISCONTINUED`, or `BLOCKED_DEPENDENCY` when client/service is inactive), ensuring scheduled or expired `ACTIVE` rows are never represented as currently operational.
+4. **Concurrency & Audit Integrity**: All mutations lock rows in strict top-down hierarchy (`clients` → `services` → `checklist_templates` → `client_services` via `FOR UPDATE`) inside `Serializable` transactions, handling `P2002` (`DUPLICATE_CLIENT_SERVICE`) and `P2034` (`CONCURRENT_ENROLLMENT_CONFLICT`) cleanly while preserving `lastGeneratedPeriodKey` and `lastRunAt` and recording transactional `AuditLog` events (`CLIENT_SERVICE_CREATED`, `CLIENT_SERVICE_UPDATED`, `RECURRENCE_RULE_UPDATED`, `CLIENT_SERVICE_STATUS_CHANGED`).
+5. **Access Control & Portal Separation**: `STAFF` can view enrollments only for actively assigned non-inactive clients (`GET /api/v1/clients/:clientId/services`, `GET /api/v1/client-services`, `GET /api/v1/services/:serviceId/enrollments` for active services, and `GET /api/v1/client-services/:id`), with all mutations returning `403`. `CLIENT` access is limited to `GET /api/v1/clients/:clientId/services` and `GET /api/v1/client-services/:id` for linked active/onboarding entities using a redacted DTO without `notes`, `checklistTemplate`, or trigger offsets.
+
+---
+
+## 5. Recurring Filing Generation Workflow *(Execution Planned — Phase 5)*
+1. `ClientService` stores the client's service enrollment (`status = ACTIVE`, effective dates, selected `checklistTemplateId`) alongside an optional `RecurrenceRule` (`MONTHLY`, `QUARTERLY`, `ANNUAL`, `generationDayOfMonth`, `internalDueDayOffset`, `statutoryDueDayOffset` — treating offsets as firm scheduling settings rather than verified portal tax deadlines).
+2. *(Phase 5)* `node-cron` runs daily (and `ADMIN` can trigger manually via `POST /api/v1/filings/recurring/run`).
+3. For each operationally eligible `ClientService` with `RecurrenceRule.isActive = true`:
    - Determine current/upcoming `filingPeriodKey` (e.g., `2026-12` for Monthly, `2026-Q3` for Quarterly, `FY2025-26` for Annual).
    - Check/insert inside `prisma.$transaction` using unique constraint `(clientServiceId, filingPeriodKey)`.
    - If a filing for that `(clientServiceId, filingPeriodKey)` already exists, skip safely (idempotent — zero duplicates).
-   - If created, auto-create initial `DocumentRequest` from the service's active default `ChecklistTemplate` (`ChecklistTemplate.serviceId = serviceId AND isDefaultForService = true AND isActive = true`, if configured), assign default `Staff` from `ClientAssignment` (Primary), set `internalDueDate` and `statutoryDueDate`, log `FilingStatusHistory`, and emit notifications.
+   - If created, auto-create initial `DocumentRequest` copying a snapshot of items from `ClientService.checklistTemplateId` (falling back to the service's active default `ChecklistTemplate` if present), assign default `Staff` from `ClientAssignment` (Primary), set `internalDueDate` and `statutoryDueDate`, log `FilingStatusHistory`, and emit notifications.
 
 ---
 

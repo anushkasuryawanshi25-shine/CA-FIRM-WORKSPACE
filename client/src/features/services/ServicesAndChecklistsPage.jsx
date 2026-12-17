@@ -12,11 +12,13 @@ import {
   RotateCcw,
   Search,
   Star,
+  Users,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createServiceRequest,
+  fetchAllActiveServicesRequest,
   fetchServiceByIdRequest,
   fetchServicesRequest,
   updateServiceRequest,
@@ -170,8 +172,7 @@ export function ServicesAndChecklistsPage() {
 
   const activeServicesDropdownQuery = useQuery({
     queryKey: ['services-dropdown-active'],
-    queryFn: ({ signal }) =>
-      fetchServicesRequest({ isActive: 'true', limit: 100, sortBy: 'code', sortOrder: 'asc' }, { signal }),
+    queryFn: ({ signal }) => fetchAllActiveServicesRequest({ signal }),
     enabled: activeTab === 'checklists' || (isAdmin && templateFormOpen),
   });
 
@@ -596,6 +597,12 @@ export function ServicesAndChecklistsPage() {
                             >
                               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                               View
+                            </Button>
+                            <Button asChild variant="outline" size="sm">
+                              <Link to={`${basePath}/services/${svc.id}/enrollments`}>
+                                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                                Clients ({svc.activeEnrollmentsCount ?? 0})
+                              </Link>
                             </Button>
                             {isAdmin && (
                               <>
@@ -1032,6 +1039,15 @@ export function ServicesAndChecklistsPage() {
           ) : null}
 
           <DialogFooter>
+            <Button asChild variant="outline">
+              <Link
+                to={`${basePath}/services/${viewingServiceId}/enrollments`}
+                onClick={() => setViewingServiceId(null)}
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                View Enrolled Clients
+              </Link>
+            </Button>
             <Button variant="outline" onClick={() => setViewingServiceId(null)}>
               Close
             </Button>

@@ -2085,6 +2085,29 @@
           "response": []
         },
         {
+          "name": "Staff: Read Assigned Client Enrollments (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Assigned staff reads client enrollments (200)', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{clientId}}/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{clientId}}", "services"]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Staff: Mutation Blocked (403)",
           "event": [
             {
@@ -2265,6 +2288,645 @@
               "raw": "{{baseUrl}}/api/v1/services/{{serviceId}}",
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "services", "{{serviceId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06. Client-Service Enrollment",
+      "item": [
+        {
+          "name": "Get CSRF Token (Phase 3B Batch 2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('CSRF token fetched', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('csrfToken', pm.response.json().data.csrfToken);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "http://localhost:5173" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/csrf-token",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "csrf-token"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Admin logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Enroll Client in Active Service (Auto Default Checklist + Monthly Recurrence)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Enrollment created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const enr = pm.response.json().data.enrollment;",
+                  "  pm.expect(enr.status).to.eql('ACTIVE');",
+                  "  pm.environment.set('clientServiceId', enr.id);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": \"{{enrollmentServiceId}}\",\n  \"startDate\": \"2026-12-01\",\n  \"notes\": \"Internal GST engagement note\",\n  \"recurrence\": {\n    \"frequency\": \"MONTHLY\",\n    \"generationDayOfMonth\": 1,\n    \"internalDueDayOffset\": 10,\n    \"statutoryDueDayOffset\": 20,\n    \"isActive\": true\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{clientId}}/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{clientId}}", "services"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Reject Duplicate Client-Service Enrollment (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Duplicate enrollment rejected (409)', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('DUPLICATE_CLIENT_SERVICE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": \"{{enrollmentServiceId}}\",\n  \"startDate\": \"2026-12-01\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{clientId}}/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{clientId}}", "services"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: List Client Enrolled Services",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Client enrollments listed (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.enrollments).to.be.an('array');",
+                  "  pm.expect(d.counts).to.have.property('active');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{clientId}}/services?status=ALL&page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{clientId}}", "services"],
+              "query": [
+                { "key": "status", "value": "ALL" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Get Enrollment By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Single enrollment fetched (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.enrollment.id).to.eql(pm.environment.get('clientServiceId'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: List Service-Wise Enrolled Clients",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Service enrollments listed (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.enrollments).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/services/{{enrollmentServiceId}}/enrollments?status=ALL&page=1&limit=15",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "services", "{{enrollmentServiceId}}", "enrollments"],
+              "query": [
+                { "key": "status", "value": "ALL" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "15" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Update Enrollment (Checklist + Recurrence Offsets)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Enrollment updated (200)', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checklistTemplateId\": \"{{enrollmentChecklistId}}\",\n  \"notes\": \"Updated quarterly scope note\",\n  \"recurrence\": {\n    \"frequency\": \"QUARTERLY\",\n    \"generationDayOfMonth\": 2,\n    \"internalDueDayOffset\": 12,\n    \"statutoryDueDayOffset\": 22,\n    \"isActive\": true\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Reject Invalid Offset (internalDueDayOffset > statutoryDueDayOffset)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Invalid due offset rejected (400)', function () { pm.response.to.have.status(400); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recurrence\": {\n    \"frequency\": \"QUARTERLY\",\n    \"generationDayOfMonth\": 2,\n    \"internalDueDayOffset\": 25,\n    \"statutoryDueDayOffset\": 20,\n    \"isActive\": true\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Pause Enrollment (Disables Recurrence)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Enrollment paused and recurrence disabled (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const enr = pm.response.json().data.enrollment;",
+                  "  pm.expect(enr.status).to.eql('PAUSED');",
+                  "  pm.expect(enr.isActive).to.eql(false);",
+                  "  pm.expect(enr.recurrenceRule.isActive).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PAUSED\",\n  \"reason\": \"Client temporary seasonal hold\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}", "status"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Resume Enrollment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Enrollment resumed (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.enrollment.status).to.eql('ACTIVE');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"resumeRecurrence\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}", "status"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Discontinue then Reactivate Existing Enrollment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Enrollment discontinued cleanly (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.enrollment.status).to.eql('DISCONTINUED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DISCONTINUED\",\n  \"endDate\": \"2026-12-10\",\n  \"reason\": \"End of financial mandate\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}", "status"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin: Reactivate Discontinued Enrollment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Discontinued enrollment reactivated on same record (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const enr = pm.response.json().data.enrollment;",
+                  "  pm.expect(enr.status).to.eql('ACTIVE');",
+                  "  pm.expect(enr.id).to.eql(pm.environment.get('clientServiceId'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"resumeRecurrence\": true,\n  \"reason\": \"Client renewed engagement\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}", "status"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (Staff) & Verify Read-Only Enrollment Access",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Staff logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff: Read Assigned Client Enrollments (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Assigned staff reads client enrollments (200)', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{clientId}}/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{clientId}}", "services"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff: Mutation Blocked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Staff cannot pause/mutate enrollment (403)', function () { pm.response.to.have.status(403); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PAUSED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services/{{clientServiceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services", "{{clientServiceId}}", "status"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (Client) & Verify Redacted Enrollment DTO + Cross-Client Block",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Client logged in (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" },
+              { "key": "Origin", "value": "http://localhost:5173" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{clientPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client: Read Own Enrolled Services (Redacted DTO)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Client receives redacted DTO without notes or checklist catalog (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json().data.enrollments;",
+                  "  pm.expect(list).to.be.an('array');",
+                  "  if (list.length > 0) {",
+                  "    pm.expect(list[0]).to.not.have.property('notes');",
+                  "    pm.expect(list[0]).to.not.have.property('checklistTemplate');",
+                  "    pm.expect(list[0]).to.not.have.property('checklistTemplateId');",
+                  "    pm.expect(list[0]).to.not.have.property('recurrenceRule');",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{clientId}}/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{clientId}}", "services"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client: Global Directory Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Client blocked from global client-services endpoint (403)', function () { pm.response.to.have.status(403); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/client-services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "client-services"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client: Cross-Client Enrollments Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Client blocked from other client enrollments (403)', function () { pm.response.to.have.status(403); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{unassignedClientId}}/services",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "clients", "{{unassignedClientId}}", "services"]
             }
           },
           "response": []

@@ -16,6 +16,7 @@ import {
   getServicesHandler,
   updateServiceHandler,
 } from './services.controller.js';
+import { nestedServiceEnrollmentsRouter } from '../clientServices/clientServices.routes.js';
 
 const router = Router();
 
@@ -23,6 +24,7 @@ router.use(requireAuth);
 
 router.get('/', requireRole('ADMIN', 'STAFF'), validate(listServicesSchema), asyncHandler(getServicesHandler));
 router.post('/', requireRole('ADMIN'), csrfProtection, validate(createServiceSchema), asyncHandler(createServiceHandler));
+router.use('/:serviceId/enrollments', nestedServiceEnrollmentsRouter);
 router.get('/:id', requireRole('ADMIN', 'STAFF'), validate(serviceIdParamSchema), asyncHandler(getServiceByIdHandler));
 router.patch(
   '/:id',

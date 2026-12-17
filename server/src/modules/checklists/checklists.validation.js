@@ -119,6 +119,14 @@ export const listChecklistsSchema = {
         .refine((v) => v === undefined || v === 'GENERIC' || z.string().uuid().safeParse(v).success, {
           message: 'Invalid serviceId filter',
         }),
+      eligibleForServiceId: z
+        .string()
+        .trim()
+        .optional()
+        .transform((v) => (v === '' ? undefined : v))
+        .refine((v) => v === undefined || z.string().uuid().safeParse(v).success, {
+          message: 'Invalid eligibleForServiceId filter',
+        }),
       isDefaultForService: z.enum(['ALL', 'true', 'false']).optional().default('ALL'),
       isActive: z.enum(['ALL', 'true', 'false']).optional(),
       sortBy: z.enum(['name', 'createdAt', 'updatedAt']).optional().default('name'),

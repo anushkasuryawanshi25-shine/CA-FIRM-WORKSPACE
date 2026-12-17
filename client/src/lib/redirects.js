@@ -15,7 +15,7 @@ const ROLE_ALLOWED_DESTINATIONS = Object.freeze({
     '/system/diagnostics',
   ]),
   STAFF: new Set(['/staff', '/staff/clients', '/staff/services', '/change-password']),
-  CLIENT: new Set(['/client', '/client/profile', '/change-password']),
+  CLIENT: new Set(['/client', '/client/profile', '/client/services', '/change-password']),
 });
 
 /**

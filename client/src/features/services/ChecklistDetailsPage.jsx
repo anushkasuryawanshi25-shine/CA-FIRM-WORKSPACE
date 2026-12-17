@@ -20,7 +20,7 @@ import {
   updateChecklistItemRequest,
   updateChecklistRequest,
 } from '@/api/checklists.api';
-import { fetchServicesRequest } from '@/api/services.api';
+import { fetchAllActiveServicesRequest } from '@/api/services.api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -67,7 +67,7 @@ export function ChecklistDetailsPage() {
 
   const activeServicesQuery = useQuery({
     queryKey: ['services-dropdown-active'],
-    queryFn: () => fetchServicesRequest({ isActive: 'true', limit: 100, sortBy: 'code', sortOrder: 'asc' }),
+    queryFn: ({ signal }) => fetchAllActiveServicesRequest({ signal }),
     enabled: isAdmin && editTemplateOpen,
   });
 

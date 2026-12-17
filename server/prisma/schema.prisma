@@ -75,6 +75,12 @@ enum RecurrenceFrequency {
   ANNUAL
 }
 
+enum ClientServiceStatus {
+  ACTIVE
+  PAUSED
+  DISCONTINUED
+}
+
 enum FilingStatus {
   CREATED
   AWAITING_DOCUMENTS
@@ -389,9 +395,10 @@ model ChecklistTemplate {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  service   Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  createdBy User            @relation("ChecklistCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  items     ChecklistItem[]
+  service        Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  createdBy      User            @relation("ChecklistCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  items          ChecklistItem[]
+  clientServices ClientService[]
 
   @@index([serviceId, isDefaultForService, isActive])
   @@map("checklist_templates")
@@ -416,23 +423,29 @@ model ChecklistItem {
 }
 
 model ClientService {
-  id        String    @id @default(uuid()) @db.Char(36)
-  clientId  String    @db.Char(36)
-  serviceId String    @db.Char(36)
-  isActive  Boolean   @default(true)
-  startDate DateTime
-  endDate   DateTime?
-  notes     String?   @db.Text
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                  String              @id @default(uuid()) @db.Char(36)
+  clientId            String              @db.Char(36)
+  serviceId           String              @db.Char(36)
+  checklistTemplateId String?             @db.Char(36)
+  status              ClientServiceStatus @default(ACTIVE)
+  isActive            Boolean             @default(true)
+  startDate           DateTime
+  endDate             DateTime?
+  notes               String?             @db.Text
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
-  client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  service        Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  recurrenceRule RecurrenceRule?
-  filings        Filing[]
+  client            Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  service           Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  checklistTemplate ChecklistTemplate? @relation(fields: [checklistTemplateId], references: [id], onDelete: SetNull)
+  recurrenceRule    RecurrenceRule?
+  filings           Filing[]
 
   @@unique([clientId, serviceId])
   @@index([isActive])
+  @@index([clientId, status])
+  @@index([serviceId, status])
+  @@index([checklistTemplateId])
   @@map("client_services")
 }
 

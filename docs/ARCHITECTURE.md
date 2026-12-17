@@ -37,28 +37,30 @@ ca-firm-workspace/
 │       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
 │       ├── layouts/              # AppShell (Admin/Staff), ClientShell, AuthLayout
 │       ├── features/             # Domain feature components & route views (implemented: auth, users, clients, staff, workspace, system)
-│       │   ├── auth/
-│       │   ├── clients/
-│       │   ├── staff/
-│       │   ├── users/
-│       │   ├── workspace/
-│       │   ├── system/
-│       │   ├── services/         # Planned (Phase 3B+)
-│       │   ├── filings/          # Planned (Phase 3B+)
-│       │   ├── documents/        # Planned (Phase 4)
-│       │   ├── tasks/            # Planned (Phase 3B)
-│       │   ├── calendar/         # Planned (Phase 5)
-│       │   ├── notifications/    # Planned (Phase 5)
-│       │   ├── analytics/        # Planned (Phase 6)
-│       │   └── audit/            # Planned (Phase 6)
-│       ├── routes/               # ProtectedRoute, RoleRoute, AuthGuards
-│       └── lib/                  # Formatting, redirect allowlist, utils
+│   │       ├── auth/
+│   │       ├── clients/
+│   │       ├── clientServices/   # Phase 3B Batch 2: Enrollments, checklists, recurrence & portal views
+│   │       ├── services/         # Phase 3B Batch 1: Service catalog, checklists & shared filter hooks
+│   │       ├── staff/
+│   │       ├── users/
+│   │       ├── workspace/
+│   │       ├── system/
+│   │       ├── filings/          # Planned (Phase 3B Batch 3+)
+│   │       ├── documents/        # Planned (Phase 4)
+│   │       ├── tasks/            # Planned (Phase 3B Batch 4)
+│   │       ├── calendar/         # Planned (Phase 5)
+│   │       ├── notifications/    # Planned (Phase 5)
+│   │       ├── analytics/        # Planned (Phase 6)
+│   │       └── audit/            # Planned (Phase 6)
+│   │   ├── routes/               # ProtectedRoute, RoleRoute, AuthGuards
+│   │   └── lib/                  # Formatting, redirect allowlist, utils
+│   └── tests/                    # Vitest SSR, reducer & JSDOM focus/layout regression suites
 └── server/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma         # 25 Prisma models (9 active in Phases 1–3A; 16 schema-ready for 3B–6)
-    │   ├── migrations/           # 4 applied MySQL migrations
+    │   ├── schema.prisma         # 25 Prisma models (14 active through Phase 3B Batch 2; 11 schema-ready for 3B Batch 3+ & 4–6)
+    │   ├── migrations/           # 5 applied MySQL migrations
     │   └── seed.js               # Planned optional dev seed (not yet created)
     ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
     │   ├── documents/
@@ -77,19 +79,21 @@ ca-firm-workspace/
     │       ├── users/            # Phase 2B: Admin-only Staff & Client user account provisioning/status
     │       ├── clients/          # Phase 3A: Client CRUD, portal linking, staff assignments & access guard
     │       ├── staff/            # Phase 3A: Staff directory, profile editing & active assignment counts
-    │       ├── services/         # Planned (Phase 3B)
-    │       ├── checklists/       # Planned (Phase 3B)
-    │       ├── filings/          # Planned (Phase 3B)
+    │       ├── services/         # Phase 3B Batch 1: Service catalog CRUD & staff read-only filters
+    │       ├── checklists/       # Phase 3B Batch 1: Checklist templates, items CRUD, reordering & defaults
+    │       ├── clientServices/   # Phase 3B Batch 2: Client-service enrollment, checklists & recurrence rules
+    │       ├── filings/          # Planned (Phase 3B Batch 3)
     │       ├── documents/        # Planned (Phase 4)
-    │       ├── tasks/            # Planned (Phase 3B)
+    │       ├── tasks/            # Planned (Phase 3B Batch 4)
     │       ├── calendar/         # Planned (Phase 5)
     │       ├── comments/         # Planned (Phase 5)
     │       ├── notifications/    # Phase 2B partial: delivery.service.js only (in-app DB notifications planned Phase 5)
     │       ├── analytics/        # Planned (Phase 6)
-    │       └── audit/            # Phase 2A/2B/3A: Audit trail writer (standalone /audit-logs API planned Phase 6)
-    └── tests/                    # Vitest + Supertest integration (mocked Prisma) & unit tests
+    │       └── audit/            # Phase 2A–3B: Audit trail writer (standalone /audit-logs API planned Phase 6)
+    └── tests/                    # Vitest + Supertest unit/mocked-Prisma integration & isolated live-MySQL suites
         ├── unit/
-        └── integration/
+        ├── integration/
+        └── mysql/
 ```
 
 ---

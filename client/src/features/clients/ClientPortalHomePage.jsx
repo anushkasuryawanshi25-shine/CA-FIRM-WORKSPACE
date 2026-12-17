@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
+import { Briefcase, Building2, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
 import { fetchClientsRequest } from '@/api/clients.api';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -35,6 +35,12 @@ export function ClientPortalHomePage() {
             <Link to="/client/profile">
               <Building2 className="h-4 w-4 text-primary" aria-hidden="true" />
               Organization Profile
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="md">
+            <Link to="/client/services">
+              <Briefcase className="h-4 w-4 text-teal" aria-hidden="true" />
+              Enrolled Services
             </Link>
           </Button>
           <Button asChild variant="outline" size="md">

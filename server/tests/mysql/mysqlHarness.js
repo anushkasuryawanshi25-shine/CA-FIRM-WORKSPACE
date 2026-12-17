@@ -187,8 +187,11 @@ export async function runConcurrent(tasks) {
 /**
  * Deletes only records created by a test run in ca_firm_workspace_test without resetting tables.
  */
-export async function cleanupTempTestFixtures(prisma, { serviceIds = [], templateIds = [], userIds = [] }) {
-  const entityIds = [...new Set([...serviceIds, ...templateIds, ...userIds])];
+export async function cleanupTempTestFixtures(
+  prisma,
+  { serviceIds = [], templateIds = [], clientIds = [], clientServiceIds = [], userIds = [] }
+) {
+  const entityIds = [...new Set([...serviceIds, ...templateIds, ...clientIds, ...clientServiceIds, ...userIds])];
 
   // Collect any checklist item IDs under tracked templates so their audit logs are cleaned up too
   let itemIds = [];
@@ -202,14 +205,32 @@ export async function cleanupTempTestFixtures(prisma, { serviceIds = [], templat
 
   const allAuditTargets = [...entityIds, ...itemIds];
 
-  if (allAuditTargets.length > 0 || userIds.length > 0) {
+  if (allAuditTargets.length > 0 || userIds.length > 0 || clientIds.length > 0) {
     await prisma.auditLog.deleteMany({
       where: {
         OR: [
           ...(allAuditTargets.length > 0 ? [{ entityId: { in: allAuditTargets } }] : []),
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
           ...(userIds.length > 0 ? [{ actorUserId: { in: userIds } }] : []),
         ],
       },
+    });
+  }
+
+  if (clientServiceIds.length > 0 || clientIds.length > 0) {
+    await prisma.clientService.deleteMany({
+      where: {
+        OR: [
+          ...(clientServiceIds.length > 0 ? [{ id: { in: clientServiceIds } }] : []),
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
+        ],
+      },
+    });
+  }
+
+  if (clientIds.length > 0) {
+    await prisma.client.deleteMany({
+      where: { id: { in: clientIds } },
     });
   }
 

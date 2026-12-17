@@ -10,7 +10,7 @@
 ---
 
 ## 2. Schema Entities, Columns, Constraints & Indexes
-*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.2** plus **`audit_logs`** are active in **Phases 1–3A**; Sections **2.3–2.6** excluding `audit_logs` are **schema-ready in MySQL and reserved for Phases 3B–6**.)*
+*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3** plus **`audit_logs`** — **14 models** — are active through **Phase 3B Batch 2**; the remaining **11 models** across Sections **2.4–2.6** are **schema-ready in MySQL and reserved for Phase 3B Batches 3–4 and Phases 4–6**.)*
 
 ### 2.1 Identity, Sessions & Onboarding
 1. **`users`** (`User`)
@@ -39,7 +39,7 @@
    - Constraints: `UNIQUE (clientId, staffProfileId)` (prevents duplicate active assignments per client-staff pair; role or `isActive` updated in place).
    - Indexes: `(staffProfileId, isActive)`.
 
-### 2.3 Services, Templates & Recurrence *(Schema-Ready — Planned Phase 3B / Phase 5)*
+### 2.3 Services, Templates & Recurrence *(Active in Phase 3B Batches 1–2; cron execution in Phase 5)*
 8. **`services`** (`Service`)
    - `id` (PK, UUID), `code` (Unique, VarChar(40)), `name` (VarChar(150)), `category` (Enum: `GST`, `INCOME_TAX`, `TDS`, `ROC`, `AUDIT`, `ACCOUNTING`, `OTHER`), `description` (Text, nullable), `defaultFrequency` (Enum: `MONTHLY`, `QUARTERLY`, `ANNUAL`, `ONE_TIME`), `requiresReceiptFile` (Boolean, default `true`), `isActive` (Boolean, default `true`), `createdAt`, `updatedAt`.
 9. **`checklist_templates`** (`ChecklistTemplate`)
@@ -49,10 +49,10 @@
     - `id` (PK, UUID), `templateId` (FK → `checklist_templates.id` ON DELETE CASCADE), `title` (VarChar(200)), `description` (Text, nullable), `acceptedFormats` (VarChar(150), default `"pdf,jpg,jpeg,png,xlsx,csv"`), `isMandatory` (Boolean, default `true`), `sortOrder` (Int, default `0`), `createdAt`, `updatedAt`.
     - Indexes: `(templateId, sortOrder)`.
 11. **`client_services`** (`ClientService`)
-    - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `serviceId` (FK → `services.id` ON DELETE RESTRICT), `isActive` (Boolean, default `true`), `startDate` (DateTime), `endDate` (DateTime, nullable), `notes` (Text, nullable), `createdAt`, `updatedAt`.
-    - Constraints: `UNIQUE (clientId, serviceId)`.
+    - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `serviceId` (FK → `services.id` ON DELETE RESTRICT), `checklistTemplateId` (FK → `checklist_templates.id` ON DELETE SET NULL, nullable), `status` (Enum `ClientServiceStatus`: `ACTIVE`, `PAUSED`, `DISCONTINUED`, default `ACTIVE`), `isActive` (Boolean, default `true`, synchronized with `status === 'ACTIVE'`), `startDate` (DateTime), `endDate` (DateTime, nullable), `notes` (Text, nullable), `createdAt`, `updatedAt`.
+    - Constraints & Indexes: `UNIQUE (clientId, serviceId)`, `(isActive)`, `(clientId, status)`, `(serviceId, status)`, `(checklistTemplateId)`.
 12. **`recurrence_rules`** (`RecurrenceRule`)
-    - `id` (PK, UUID), `clientServiceId` (Unique FK → `client_services.id` ON DELETE CASCADE), `frequency` (Enum: `MONTHLY`, `QUARTERLY`, `ANNUAL`), `generationDayOfMonth` (Int, default `1`), `internalDueDayOffset` (Int, default `10`), `statutoryDueDayOffset` (Int, default `20`), `isActive` (Boolean, default `true`), `lastGeneratedPeriodKey` (VarChar(32), nullable), `lastRunAt` (DateTime, nullable), `createdAt`, `updatedAt`.
+    - `id` (PK, UUID), `clientServiceId` (Unique FK → `client_services.id` ON DELETE CASCADE), `frequency` (Enum: `MONTHLY`, `QUARTERLY`, `ANNUAL`), `generationDayOfMonth` (Int, default `1`, validated `1..28`), `internalDueDayOffset` (Int, default `10`, validated `1..60`), `statutoryDueDayOffset` (Int, default `20`, validated `1..90` and `>= internalDueDayOffset`), `isActive` (Boolean, default `true`), `lastGeneratedPeriodKey` (VarChar(32), nullable), `lastRunAt` (DateTime, nullable), `createdAt`, `updatedAt`.
 
 ### 2.4 Filings, Status History & Acknowledgements *(Schema-Ready — Planned Phase 3B / Phase 5)*
 13. **`filings`** (`Filing`)
@@ -105,6 +105,13 @@
 2. **Acyclic `Document` ↔ `DocumentVersion` Link**: Rather than storing `currentVersionId` on `documents` pointing back to `document_versions`, `documents` tracks `currentVersionNumber` and `document_versions` tracks `isCurrent` + `UNIQUE(documentId, versionNumber)`. This avoids MySQL circular FK restrictions during deletes/updates.
 3. **Ad-hoc vs. Recurring Filings**: `filings.clientServiceId` is nullable. In MySQL 8, `UNIQUE(clientServiceId, filingPeriodKey)` strictly blocks duplicate recurring periods (where `clientServiceId` is non-null) while allowing multiple ad-hoc filings (`clientServiceId IS NULL`) when needed.
 4. **`FilingAcknowledgement` Linkage**: Connects both to `Filing` and optionally to `Document` (`receiptDocumentId`) so uploaded acknowledgement receipts enjoy the exact same SHA-256 hashing, versioning, and private storage protections as client documents.
+
+5. **Applied Migration Sequence (5 Migrations)**:
+   1. `20261215000000_init` — Base 24-entity / 25-model relational schema.
+   2. `20261215101757_add_refresh_tokens_and_session_tracking` — `auth_refresh_tokens` and `AuthSession` tracking fields (`lastUsedAt`, `revocationReason`).
+   3. `20261215131155_add_account_token_revocation` — `account_tokens.revokedAt` and indexes.
+   4. `20261216004000_add_client_contact_onboarding_fields` — `Client.contactPerson`, `Client.onboardingDate`, and `(entityType, status)` index.
+   5. `20261217000000_add_client_service_status_and_checklist` — `ClientServiceStatus` enum, `client_services.status`, nullable `client_services.checklistTemplateId` (`ON DELETE SET NULL`), supporting indexes, and safe `CASE` backfill keeping existing `isActive = false` rows out of `ACTIVE`.
 
 ---
 

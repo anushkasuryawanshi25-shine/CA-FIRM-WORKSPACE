@@ -1,6 +1,27 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 export const SEARCH_DEBOUNCE_MS = 350;
+
+/**
+ * Cancels superseded in-flight queries when filter/search parameters change
+ * so stale responses cannot consume bandwidth or race newer searches.
+ */
+export function useCancelStaleQuery(queryKey, enabled = true) {
+  const queryClient = useQueryClient();
+  const prevKeyRef = useRef(null);
+  const serializedKey = JSON.stringify(queryKey);
+
+  useEffect(() => {
+    const prevEntry = prevKeyRef.current;
+    if (prevEntry && prevEntry.serialized !== serializedKey) {
+      queryClient.cancelQueries({ queryKey: prevEntry.key, exact: true }, { silent: true });
+    }
+    prevKeyRef.current = enabled ? { serialized: serializedKey, key: queryKey } : null;
+    // Track serializedKey so inline filter objects inside queryKey do not cancel identical keys.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serializedKey, enabled, queryClient]);
+}
 
 export function createInitialCatalogFilters(defaultFilters, defaultSort) {
   return {

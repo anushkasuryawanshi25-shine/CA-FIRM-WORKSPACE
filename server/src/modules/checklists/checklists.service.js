@@ -145,6 +145,7 @@ export async function listChecklistTemplates({
   limit = 20,
   search = '',
   serviceId,
+  eligibleForServiceId,
   isDefaultForService = 'ALL',
   isActive,
   sortBy = 'name',
@@ -168,8 +169,19 @@ export async function listChecklistTemplates({
     }
   }
 
+  if (actor.role === 'STAFF' && eligibleForServiceId) {
+    const svc = await prisma.service.findUnique({
+      where: { id: eligibleForServiceId },
+      select: { id: true, isActive: true },
+    });
+    if (svc && !svc.isActive) {
+      throw new AppError(403, 'FORBIDDEN', 'Staff cannot access checklists linked to inactive services');
+    }
+  }
+
   const effectiveIsActive = actor.role === 'STAFF' ? 'true' : (isActive || 'ALL');
   const where = {};
+  const andClauses = [];
 
   if (effectiveIsActive === 'true') {
     where.isActive = true;
@@ -178,14 +190,16 @@ export async function listChecklistTemplates({
   }
 
   if (actor.role === 'STAFF') {
-    where.AND = [
-      {
-        OR: [{ serviceId: null }, { service: { isActive: true } }],
-      },
-    ];
+    andClauses.push({
+      OR: [{ serviceId: null }, { service: { isActive: true } }],
+    });
   }
 
-  if (serviceId === 'GENERIC') {
+  if (eligibleForServiceId) {
+    andClauses.push({
+      OR: [{ serviceId: eligibleForServiceId }, { serviceId: null }],
+    });
+  } else if (serviceId === 'GENERIC') {
     where.serviceId = null;
   } else if (serviceId) {
     where.serviceId = serviceId;
@@ -198,19 +212,19 @@ export async function listChecklistTemplates({
   }
 
   if (search) {
-    const searchFilter = {
+    andClauses.push({
       OR: [{ name: { contains: search } }, { description: { contains: search } }],
-    };
-    if (where.AND) {
-      where.AND.push(searchFilter);
-    } else {
-      where.OR = searchFilter.OR;
-    }
+    });
+  }
+
+  if (andClauses.length > 0) {
+    where.AND = andClauses;
   }
 
   const skip = (page - 1) * limit;
-  const orderBy =
+  const baseOrderBy =
     sortBy === 'createdAt' ? [{ createdAt: sortOrder }] : [{ [sortBy]: sortOrder }, { createdAt: 'desc' }];
+  const orderBy = eligibleForServiceId ? [{ isDefaultForService: 'desc' }, ...baseOrderBy] : baseOrderBy;
 
   const staffEligibleWhere = {
     isActive: true,

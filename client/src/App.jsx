@@ -23,6 +23,8 @@ import { ClientPortalHomePage } from '@/features/clients/ClientPortalHomePage';
 import { ClientPortalProfilePage } from '@/features/clients/ClientPortalProfilePage';
 import { ServicesAndChecklistsPage } from '@/features/services/ServicesAndChecklistsPage';
 import { ChecklistDetailsPage } from '@/features/services/ChecklistDetailsPage';
+import { ServiceEnrollmentsPage } from '@/features/clientServices/ServiceEnrollmentsPage';
+import { ClientPortalServicesPage } from '@/features/clientServices/ClientPortalServicesPage';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
 
 const queryClient = new QueryClient({
@@ -68,6 +70,7 @@ export default function App() {
                     <Route path="/admin/clients" element={<ClientsManagementPage />} />
                     <Route path="/admin/clients/:id" element={<ClientDetailsPage />} />
                     <Route path="/admin/services" element={<ServicesAndChecklistsPage />} />
+                    <Route path="/admin/services/:serviceId/enrollments" element={<ServiceEnrollmentsPage />} />
                     <Route path="/admin/checklists/:id" element={<ChecklistDetailsPage />} />
                     <Route path="/admin/staff" element={<StaffManagementPage />} />
                     <Route path="/admin/users" element={<UsersManagementPage />} />
@@ -81,6 +84,7 @@ export default function App() {
                     <Route path="/staff/clients" element={<StaffClientsPage />} />
                     <Route path="/staff/clients/:id" element={<ClientDetailsPage />} />
                     <Route path="/staff/services" element={<ServicesAndChecklistsPage />} />
+                    <Route path="/staff/services/:serviceId/enrollments" element={<ServiceEnrollmentsPage />} />
                     <Route path="/staff/checklists/:id" element={<ChecklistDetailsPage />} />
                   </Route>
                 </Route>
@@ -89,6 +93,7 @@ export default function App() {
                   <Route element={<ClientShell />}>
                     <Route path="/client" element={<ClientPortalHomePage />} />
                     <Route path="/client/profile" element={<ClientPortalProfilePage />} />
+                    <Route path="/client/services" element={<ClientPortalServicesPage />} />
                   </Route>
                 </Route>
 
