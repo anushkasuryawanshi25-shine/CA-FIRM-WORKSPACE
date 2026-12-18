@@ -10,7 +10,7 @@
 ---
 
 ## 2. Schema Entities, Columns, Constraints & Indexes
-*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3**, **models 13–14 (`filings`, `filing_status_history`) in Section 2.4**, **`tasks` (model 21) and `audit_logs` (model 24) in Section 2.6** — **17 models total** — are active through **Phase 3B Complete (Batches 1–5)**; the remaining **8 models** (`filing_acknowledgements`, Section **2.5**, and `comments`/`notifications`) are **schema-ready in MySQL and reserved for Phases 4–6**.)*
+*(Note: `server/prisma/schema.prisma` defines 25 Prisma models / 24 logical domain entities. Sections **2.1–2.3**, **models 13–14 (`filings`, `filing_status_history`) in Section 2.4**, **models 16–17 (`document_requests`, `request_items`) in Section 2.5**, and **`tasks` (model 21) and `audit_logs` (model 24) in Section 2.6** — **19 models total** — are active through **Phase 4A Complete**; the remaining **6 models** (`filing_acknowledgements`, models 18–20 `documents`/`document_versions`/`document_reviews`, and `comments`/`notifications`) are **schema-ready in MySQL and reserved for Phases 4B–6**.)*
 
 ### 2.1 Identity, Sessions & Onboarding
 1. **`users`** (`User`)
@@ -66,14 +66,14 @@
     - `id` (PK, UUID), `filingId` (FK → `filings.id` ON DELETE CASCADE), `acknowledgementNumber` (VarChar(120)), `portalName` (VarChar(100)), `filedAt` (DateTime), `referenceNotes` (Text, nullable), `receiptDocumentId` (FK → `documents.id` ON DELETE SET NULL, nullable), `recordedById` (FK → `users.id`), `verifiedById` (FK → `users.id`, nullable), `verifiedAt` (DateTime, nullable), `createdAt`, `updatedAt`.
     - Indexes: `(filingId)`, `(acknowledgementNumber)`.
 
-### 2.5 Documents, Requests, Versions & Reviews *(Schema-Ready — Planned Phase 4)*
-16. **`document_requests`** (`DocumentRequest`)
-    - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `title` (VarChar(200)), `instructions` (Text, nullable), `dueDate` (DateTime, nullable), `status` (Enum: `OPEN`, `PARTIALLY_SUBMITTED`, `UNDER_REVIEW`, `COMPLETED`, `CANCELLED`), `createdById` (FK → `users.id`), `createdAt`, `updatedAt`.
-    - Indexes: `(clientId, status)`, `(filingId)`.
-17. **`request_items`** (`RequestItem`)
-    - `id` (PK, UUID), `documentRequestId` (FK → `document_requests.id` ON DELETE CASCADE), `checklistItemId` (FK → `checklist_items.id` ON DELETE SET NULL, nullable), `title` (VarChar(200)), `description` (Text, nullable), `isMandatory` (Boolean, default `true`), `sortOrder` (Int, default `0`), `status` (Enum: `REQUESTED`, `SUBMITTED`, `UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED`, `RESUBMITTED`), `latestRejectionReason` (Text, nullable), `acceptedAt` (DateTime, nullable), `acceptedById` (FK → `users.id`, nullable), `createdAt`, `updatedAt`.
+### 2.5 Documents, Requests, Versions & Reviews *(`document_requests` & `request_items` Active in Phase 4A; `documents`, `document_versions` & `document_reviews` Planned Phases 4B–4C)*
+16. **`document_requests`** (`DocumentRequest`) *(Active in Phase 4A)*
+    - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE CASCADE, nullable), `assignedStaffId` (FK → `staff_profiles.id` ON DELETE SET NULL, nullable), `checklistTemplateId` (FK → `checklist_templates.id` ON DELETE SET NULL, nullable), `title` (VarChar(200)), `instructions` (Text, nullable), `dueDate` (DateTime, nullable), `status` (Enum: `OPEN`, `PARTIALLY_SUBMITTED`, `UNDER_REVIEW`, `COMPLETED`, `CANCELLED`), `cancelledAt` (DateTime, nullable), `createdById` (FK → `users.id`), `createdAt`, `updatedAt`.
+    - Indexes: `(clientId, status)`, `(filingId)`, `(assignedStaffId, status)`, `(checklistTemplateId)`.
+17. **`request_items`** (`RequestItem`) *(Active in Phase 4A — Snapshot Specs & Checklist Provenance)*
+    - `id` (PK, UUID), `documentRequestId` (FK → `document_requests.id` ON DELETE CASCADE), `checklistItemId` (FK → `checklist_items.id` ON DELETE SET NULL, nullable), `title` (VarChar(200)), `description` (Text, nullable), `acceptedFormats` (VarChar(150), default `'pdf,jpg,jpeg,png,xlsx,csv'`), `maxFileSizeMb` (Int, default `15`, validated `1..15`), `dueDate` (DateTime, nullable — inherits parent `dueDate` dynamically when null), `isMandatory` (Boolean, default `true`), `sortOrder` (Int, default `0`), `status` (Enum: `REQUESTED`, `SUBMITTED`, `UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED`, `RESUBMITTED`), `latestRejectionReason` (Text, nullable), `acceptedAt` (DateTime, nullable), `acceptedById` (FK → `users.id`, nullable), `createdAt`, `updatedAt`.
     - Indexes: `(documentRequestId, sortOrder)`, `(status)`.
-18. **`documents`** (`Document`)
+18. **`documents`** (`Document`) *(Schema-Ready — Planned Phase 4B)*
     - `id` (PK, UUID), `clientId` (FK → `clients.id` ON DELETE CASCADE), `filingId` (FK → `filings.id` ON DELETE SET NULL, nullable), `requestItemId` (FK → `request_items.id` ON DELETE SET NULL, nullable), `title` (VarChar(255)), `category` (VarChar(80), default `"GENERAL"`), `currentVersionNumber` (Int, default `1`), `createdById` (FK → `users.id`), `createdAt`, `updatedAt`.
     - Indexes: `(clientId, filingId)`, `(requestItemId)`.
 19. **`document_versions`** (`DocumentVersion`)
@@ -106,14 +106,14 @@
 3. **Enrollment-Driven Filing Linkage (`Filing.clientServiceId`)**: Every `Filing` must originate from an existing `ClientService` enrollment (`filings.clientServiceId` is non-nullable with `ON DELETE RESTRICT`), inheriting `checklistTemplateId` directly from the enrollment (`ON DELETE SET NULL`) without auto-falling back to a service default when null. Pairing mandatory `clientServiceId` with `UNIQUE(clientServiceId, filingPeriodKey)` enforces strict database uniqueness across both manual and future Phase 5 recurring filings.
 4. **`FilingAcknowledgement` Linkage**: Connects both to `Filing` and optionally to `Document` (`receiptDocumentId`) so uploaded acknowledgement receipts enjoy the exact same SHA-256 hashing, versioning, and private storage protections as client documents.
 
-5. **Applied Migration Sequence (6 Migrations)**:
+5. **Applied Migration Sequence (7 Migrations)**:
    1. `20261215000000_init` — Base 24-entity / 25-model relational schema.
    2. `20261215101757_add_refresh_tokens_and_session_tracking` — `auth_refresh_tokens` and `AuthSession` tracking fields (`lastUsedAt`, `revocationReason`).
    3. `20261215131155_add_account_token_revocation` — `account_tokens.revokedAt` and indexes.
    4. `20261216004000_add_client_contact_onboarding_fields` — `Client.contactPerson`, `Client.onboardingDate`, and `(entityType, status)` index.
    5. `20261217000000_add_client_service_status_and_checklist` — `ClientServiceStatus` enum, `client_services.status`, nullable `client_services.checklistTemplateId` (`ON DELETE SET NULL`), supporting indexes, and safe `CASE` backfill keeping existing `isActive = false` rows out of `ACTIVE`.
    6. `20261217150000_add_filing_checklist_notes_and_strict_enrollment` — Adds nullable `filings.checklistTemplateId` (`CHAR(36)`, FK → `checklist_templates.id` `ON DELETE SET NULL`) and `filings.notes` (`TEXT`), changes `filings.clientServiceId` to `NOT NULL` with `filings_clientServiceId_fkey` `ON DELETE RESTRICT`, and adds indexes `(serviceId, status)`, `(clientServiceId, status)`, `(checklistTemplateId)`, and `(filingPeriodKey)`.
-   *(Batches 4 and 5 introduced **no new migrations** — Batch 5 hardened deterministic top-down `Serializable` row-locking (`Client -> Service -> ChecklistTemplate -> ClientService -> sorted Users -> sorted StaffProfiles -> ClientAssignments -> Filing -> Task`) and `P2034` / MySQL `1213`/`1205` lock conflict handling (`server/src/utils/prismaErrors.js`) atop migration 6, preserving `6/6` applied migrations cleanly across both `ca_firm_workspace` and `ca_firm_workspace_test`.)*
+   7. `20261218000000_add_document_request_ownership_and_item_snapshots` — Adds `document_requests.{assignedStaffId, checklistTemplateId, cancelledAt}` (with FKs → `staff_profiles` & `checklist_templates` `ON DELETE SET NULL` and indexes `(assignedStaffId, status)`, `(checklistTemplateId)`), and `request_items.{acceptedFormats, maxFileSizeMb, dueDate}` for Phase 4A document request ownership sync & snapshot specifications. Applied cleanly across both `ca_firm_workspace` and `ca_firm_workspace_test`.
 
 ---
 

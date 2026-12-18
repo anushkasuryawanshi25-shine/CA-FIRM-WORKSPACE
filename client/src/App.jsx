@@ -31,6 +31,10 @@ import { TasksDirectoryPage } from '@/features/tasks/TasksDirectoryPage';
 import { TaskDetailsPage } from '@/features/tasks/TaskDetailsPage';
 import { ClientPortalFilingsPage } from '@/features/filings/ClientPortalFilingsPage';
 import { ClientPortalFilingDetailsPage } from '@/features/filings/ClientPortalFilingDetailsPage';
+import { DocumentRequestsDirectoryPage } from '@/features/documentRequests/DocumentRequestsDirectoryPage';
+import { DocumentRequestDetailsPage } from '@/features/documentRequests/DocumentRequestDetailsPage';
+import { ClientPortalDocumentRequestsPage } from '@/features/documentRequests/ClientPortalDocumentRequestsPage';
+import { ClientPortalDocumentRequestDetailsPage } from '@/features/documentRequests/ClientPortalDocumentRequestDetailsPage';
 import { SystemStatusPage } from '@/features/system/SystemStatusPage';
 
 const queryClient = new QueryClient({
@@ -80,6 +84,8 @@ export default function App() {
                     <Route path="/admin/checklists/:id" element={<ChecklistDetailsPage />} />
                     <Route path="/admin/filings" element={<FilingsDirectoryPage />} />
                     <Route path="/admin/filings/:filingId" element={<FilingDetailsPage />} />
+                    <Route path="/admin/document-requests" element={<DocumentRequestsDirectoryPage />} />
+                    <Route path="/admin/document-requests/:requestId" element={<DocumentRequestDetailsPage />} />
                     <Route path="/admin/tasks" element={<TasksDirectoryPage />} />
                     <Route path="/admin/tasks/:taskId" element={<TaskDetailsPage />} />
                     <Route path="/admin/staff" element={<StaffManagementPage />} />
@@ -98,6 +104,8 @@ export default function App() {
                     <Route path="/staff/checklists/:id" element={<ChecklistDetailsPage />} />
                     <Route path="/staff/filings" element={<FilingsDirectoryPage />} />
                     <Route path="/staff/filings/:filingId" element={<FilingDetailsPage />} />
+                    <Route path="/staff/document-requests" element={<DocumentRequestsDirectoryPage />} />
+                    <Route path="/staff/document-requests/:requestId" element={<DocumentRequestDetailsPage />} />
                     <Route path="/staff/tasks" element={<TasksDirectoryPage />} />
                     <Route path="/staff/tasks/:taskId" element={<TaskDetailsPage />} />
                   </Route>
@@ -110,6 +118,8 @@ export default function App() {
                     <Route path="/client/services" element={<ClientPortalServicesPage />} />
                     <Route path="/client/filings" element={<ClientPortalFilingsPage />} />
                     <Route path="/client/filings/:filingId" element={<ClientPortalFilingDetailsPage />} />
+                    <Route path="/client/document-requests" element={<ClientPortalDocumentRequestsPage />} />
+                    <Route path="/client/document-requests/:requestId" element={<ClientPortalDocumentRequestDetailsPage />} />
                   </Route>
                 </Route>
 

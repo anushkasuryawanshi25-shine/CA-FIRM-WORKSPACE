@@ -32,6 +32,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { ClientEnrolledServicesSection } from '@/features/clientServices/ClientEnrolledServicesSection';
 import { ClientFilingsSection } from '@/features/filings/ClientFilingsSection';
 import { ClientTasksSection } from '@/features/tasks/ClientTasksSection';
+import { ClientDocumentRequestsSection } from '@/features/documentRequests/ClientDocumentRequestsSection';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -594,6 +595,12 @@ export function ClientDetailsPage() {
 
       {/* Internal Client Tasks Section (Phase 3B Batch 4/5) */}
       <ClientTasksSection
+        client={client}
+        role={isAdmin ? 'ADMIN' : 'STAFF'}
+      />
+
+      {/* Document Requests & Requirements Section (Phase 4A) */}
+      <ClientDocumentRequestsSection
         client={client}
         role={isAdmin ? 'ADMIN' : 'STAFF'}
       />

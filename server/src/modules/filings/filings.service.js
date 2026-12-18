@@ -4,6 +4,7 @@ import { isTransientMysqlLockError } from '../../utils/prismaErrors.js';
 import { assertClientAccess } from '../clients/clients.access.js';
 import { computeEffectiveEligibility } from '../clientServices/clientServices.service.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
+import { syncOpenFilingDocumentRequestsOwnership } from '../documentRequests/documentRequests.service.js';
 import {
   FILING_HISTORY_INTERNAL_INCLUDE,
   FILING_INTERNAL_INCLUDE,
@@ -1526,6 +1527,15 @@ export async function updateFilingMetadata({ filingId, actor, payload, ipAddress
             },
             tx,
           });
+
+          await syncOpenFilingDocumentRequestsOwnership(tx, {
+            filing: saved,
+            newAssignedStaffId: saved.assignedStaffId || null,
+            actor,
+            transferSource: saved.assignedStaffId ? 'FILING_REASSIGNMENT' : 'FILING_UNASSIGNMENT',
+            ipAddress,
+            userAgent,
+          });
         }
 
         if (nonStaffFields.length > 0 || !staffChanged) {
@@ -1814,6 +1824,22 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
           metadata: prepared.auditMetadata,
           tx,
         });
+
+        if (
+          existing.status === 'CANCELLED' &&
+          saved.status === 'CREATED' &&
+          (saved.assignedStaffId || null) !== (existing.assignedStaffId || null)
+        ) {
+          await syncOpenFilingDocumentRequestsOwnership(tx, {
+            filing: saved,
+            newAssignedStaffId: saved.assignedStaffId || null,
+            actor,
+            transferSource: 'FILING_REOPEN_AUTO_CLEAR',
+            reason: prepared.historyReason || null,
+            ipAddress,
+            userAgent,
+          });
+        }
 
         const availableTransitions = await loadAvailableTransitionsForFiling(tx, {
           filing: saved,

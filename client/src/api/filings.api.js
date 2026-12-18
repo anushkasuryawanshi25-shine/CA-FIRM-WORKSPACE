@@ -13,15 +13,23 @@ export async function invalidateFilingQueries(queryClient, { filingId = null, cl
     queryClient.invalidateQueries({ queryKey: ['filings', 'list'] }),
     queryClient.invalidateQueries({ queryKey: ['filings', 'client'] }),
     queryClient.invalidateQueries({ queryKey: ['task-create-client-filings'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-create-client-filings'] }),
+    queryClient.invalidateQueries({ queryKey: ['document-requests', 'list'] }),
+    queryClient.invalidateQueries({ queryKey: ['document-requests', 'client'] }),
+    queryClient.invalidateQueries({ queryKey: ['document-requests', 'filing'] }),
   ];
 
   if (clientId) {
     tasks.push(queryClient.invalidateQueries({ queryKey: ['filings', 'client', clientId] }));
+    tasks.push(queryClient.invalidateQueries({ queryKey: ['document-requests', 'client', clientId] }));
   }
 
   if (filingId) {
     tasks.push(queryClient.invalidateQueries({ queryKey: ['filings', 'detail', filingId] }));
     tasks.push(queryClient.invalidateQueries({ queryKey: ['filings', 'history', filingId] }));
+    tasks.push(queryClient.invalidateQueries({ queryKey: ['document-requests', 'filing', filingId] }));
+    tasks.push(queryClient.invalidateQueries({ queryKey: ['document-requests', 'detail'] }));
+    tasks.push(queryClient.invalidateQueries({ queryKey: ['document-requests', 'history'] }));
   }
 
   await Promise.all(tasks);

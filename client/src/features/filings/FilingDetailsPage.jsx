@@ -32,6 +32,7 @@ import { EditFilingMetadataDialog } from './EditFilingMetadataDialog';
 import { FilingTransitionDialog } from './FilingTransitionDialog';
 import { FilingTasksSection } from './FilingTasksSection';
 import { FilingTaskAdvisory } from './FilingTaskAdvisory';
+import { FilingDocumentRequestsSection } from '../documentRequests/FilingDocumentRequestsSection';
 import {
   formatFilingStatusLabel,
   formatUtcDateDDMMMYYYY,
@@ -429,6 +430,9 @@ export function FilingDetailsPage() {
 
       {/* Filing Tasks & Work Progress */}
       <FilingTasksSection filing={filing} role={role} actorScope={actorScope} />
+
+      {/* Filing Document Requests & Requirements (Phase 4A) */}
+      <FilingDocumentRequestsSection filing={filing} role={role} actorScope={actorScope} />
 
       {/* Status History Timeline */}
       <Card>

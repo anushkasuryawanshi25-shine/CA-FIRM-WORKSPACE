@@ -1085,4 +1085,109 @@ describe('Phase 3B Batch 1 — Services & Checklist Templates API (In-Memory Pri
     expect(afterConflicts.find((i) => i.id === idA).title).toBe('Item Alpha');
     expect(store._auditLogs.length).toBe(auditCountBeforeConflicts);
   });
+
+  it('allows STAFF retrieval of eligible same-service and generic templates (returning templates[] and itemsCount), excluding inactive & unrelated templates', async () => {
+    const { agent: adminAgent, csrfToken: adminCsrf } = await createSignedInAgent(app, 'partner@firm.test', password);
+    const { agent: staffAgent } = await createSignedInAgent(app, 'staff@firm.test', password);
+
+    const gstrSvc = (
+      await adminAgent
+        .post('/api/v1/services')
+        .set('Origin', env.CORS_ORIGIN)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({ code: 'GSTR_3B_M', name: 'GSTR-3B Monthly Filing', category: 'GST', defaultFrequency: 'MONTHLY' })
+    ).body.data.service;
+    const itrSvc = (
+      await adminAgent
+        .post('/api/v1/services')
+        .set('Origin', env.CORS_ORIGIN)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({ code: 'ITR_INDIVIDUAL', name: 'Individual ITR Filing', category: 'INCOME_TAX', defaultFrequency: 'ANNUAL' })
+    ).body.data.service;
+
+    const gstrTpl = (
+      await adminAgent
+        .post('/api/v1/checklists')
+        .set('Origin', env.CORS_ORIGIN)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({
+          name: 'GSTR-3B Monthly Standard Pack',
+          serviceId: gstrSvc.id,
+          isDefaultForService: true,
+          isActive: true,
+        })
+    ).body.data.template;
+
+    await adminAgent
+      .post(`/api/v1/checklists/${gstrTpl.id}/items`)
+      .set('Origin', env.CORS_ORIGIN)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        title: 'Sales Register Export',
+        description: 'Month-end outward supply register with HSN summary.',
+        acceptedFormats: 'xlsx,csv,pdf',
+        isMandatory: true,
+      });
+
+    await adminAgent
+      .post('/api/v1/checklists')
+      .set('Origin', env.CORS_ORIGIN)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        name: 'Inactive GSTR Pack',
+        serviceId: gstrSvc.id,
+        isDefaultForService: false,
+        isActive: false,
+      });
+
+    await adminAgent
+      .post('/api/v1/checklists')
+      .set('Origin', env.CORS_ORIGIN)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        name: 'Individual ITR Standard Checklist',
+        serviceId: itrSvc.id,
+        isDefaultForService: true,
+        isActive: true,
+      });
+
+    await adminAgent
+      .post('/api/v1/checklists')
+      .set('Origin', env.CORS_ORIGIN)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        name: 'Generic Client KYC Checklist',
+        serviceId: null,
+        isActive: true,
+      });
+
+    const eligibleRes = await staffAgent.get(
+      `/api/v1/checklists?isActive=true&eligibleForServiceId=${gstrSvc.id}&limit=100`
+    );
+    expect(eligibleRes.status).toBe(200);
+    expect(Array.isArray(eligibleRes.body.data.templates)).toBe(true);
+    expect(eligibleRes.body.data.checklists).toBeUndefined();
+    const names = eligibleRes.body.data.templates.map((t) => t.name);
+    expect(names).toContain('GSTR-3B Monthly Standard Pack');
+    expect(names).toContain('Generic Client KYC Checklist');
+    expect(names).not.toContain('Inactive GSTR Pack');
+    expect(names).not.toContain('Individual ITR Standard Checklist');
+    expect(eligibleRes.body.data.templates.find((t) => t.id === gstrTpl.id).itemsCount).toBe(1);
+    expect(
+      eligibleRes.body.data.templates.find((t) => t.name === 'Generic Client KYC Checklist').itemsCount
+    ).toBe(0);
+
+    const genericRes = await staffAgent.get('/api/v1/checklists?isActive=true&serviceId=GENERIC&limit=100');
+    expect(genericRes.status).toBe(200);
+    expect(genericRes.body.data.templates.map((t) => t.name)).toEqual(['Generic Client KYC Checklist']);
+
+    const detailRes = await staffAgent.get(`/api/v1/checklists/${gstrTpl.id}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.template.items[0]).toMatchObject({
+      title: 'Sales Register Export',
+      description: 'Month-end outward supply register with HSN summary.',
+      acceptedFormats: 'xlsx,csv,pdf',
+      isMandatory: true,
+    });
+  });
 });

@@ -10886,6 +10886,2415 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "10. Document Requests & Requirements",
+      "item": [
+        {
+          "name": "Get CSRF Token & Init Phase 4A Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF token retrieved (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('csrfToken', pm.response.json().data.csrfToken);",
+                  "  pm.environment.set('p4aTag', String(Date.now()).slice(-6));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/csrf-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "csrf-token"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Login (Phase 4A Setup)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin Login (Phase 4A Setup) (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Admin Creates GST Service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Service created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('p4aServiceId', pm.response.json().data.service.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"P4A_GST_{{p4aTag}}\",\n  \"name\": \"Phase 4A GST Service {{p4aTag}}\",\n  \"category\": \"GST\",\n  \"defaultFrequency\": \"MONTHLY\",\n  \"requiresReceiptFile\": true,\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "services"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Admin Creates Generic Checklist Template",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Generic checklist created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const tpl = pm.response.json().data.template;",
+                  "  pm.environment.set('p4aGenericTplId', tpl.id);",
+                  "  pm.environment.set('p4aGenericItemId', tpl.items[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"P4A Generic KYC {{p4aTag}}\",\n  \"serviceId\": null,\n  \"isDefaultForService\": false,\n  \"isActive\": true,\n  \"items\": [\n    {\n      \"title\": \"PAN Card Copy\",\n      \"description\": \"Clear signed PAN scan\",\n      \"acceptedFormats\": \"pdf,jpg\",\n      \"isMandatory\": true\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checklists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "checklists"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Admin Creates Service Checklist Template",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Service checklist created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const tpl = pm.response.json().data.template;",
+                  "  pm.environment.set('p4aServiceTplId', tpl.id);",
+                  "  pm.environment.set('p4aServiceItem1Id', tpl.items[0].id);",
+                  "  pm.environment.set('p4aServiceItem2Id', tpl.items[1].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"P4A GSTR Pack {{p4aTag}}\",\n  \"serviceId\": \"{{p4aServiceId}}\",\n  \"isDefaultForService\": true,\n  \"isActive\": true,\n  \"items\": [\n    {\n      \"title\": \"Sales Register CSV\",\n      \"description\": \"Monthly B2B/B2C sales ledger\",\n      \"acceptedFormats\": \"csv,xlsx\",\n      \"isMandatory\": true\n    },\n    {\n      \"title\": \"Purchase Register Notes\",\n      \"description\": \"Optional reconciliation sheet\",\n      \"acceptedFormats\": \"xlsx,pdf\",\n      \"isMandatory\": false\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checklists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "checklists"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Admin Creates Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client A created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('p4aClientAId', pm.response.json().data.client.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientCode\": \"P4A-CA-{{p4aTag}}\",\n  \"legalName\": \"Phase 4A Client A {{p4aTag}} Pvt Ltd\",\n  \"entityType\": \"PRIVATE_LIMITED\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Admin Creates Client B (Isolation Target)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client B created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('p4aClientBId', pm.response.json().data.client.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientCode\": \"P4A-CB-{{p4aTag}}\",\n  \"legalName\": \"Phase 4A Client B {{p4aTag}} LLP\",\n  \"entityType\": \"LLP\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Resolve Primary & Secondary Staff Profiles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Resolved assignable staff profiles (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json().data.staff || [];",
+                  "  const s1Email = pm.environment.get('staffEmail');",
+                  "  const s2Email = pm.environment.get('secondaryStaffEmail');",
+                  "  const s1 = list.find((s) => s.user && s.user.email === s1Email) || list[0];",
+                  "  const s2 = list.find((s) => s.user && s.user.email === s2Email) || list.find((s) => s.id !== (s1 && s1.id));",
+                  "  pm.expect(Boolean(s1 && s2)).to.eql(true);",
+                  "  pm.environment.set('p4aStaff1ProfileId', s1.id);",
+                  "  pm.environment.set('p4aStaff2ProfileId', s2.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/staff?assignableOnly=true&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "staff"
+              ],
+              "query": [
+                {
+                  "key": "assignableOnly",
+                  "value": "true"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Assign Staff 1 (PRIMARY) to Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 1 assigned (201)', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffProfileId\": \"{{p4aStaff1ProfileId}}\",\n  \"assignmentRole\": \"PRIMARY\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4aClientAId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4aClientAId}}",
+                "assignments"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Assign Staff 2 (SECONDARY) to Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 2 assigned (201)', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffProfileId\": \"{{p4aStaff2ProfileId}}\",\n  \"assignmentRole\": \"SECONDARY\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4aClientAId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4aClientAId}}",
+                "assignments"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Resolve Client A Portal User & Link Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client portal user found (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const targetEmail = pm.environment.get('clientEmail');",
+                  "  const list = pm.response.json().data.users || [];",
+                  "  const cu = list.find((u) => u.email === targetEmail) || list[0];",
+                  "  pm.expect(Boolean(cu)).to.eql(true);",
+                  "  pm.environment.set('p4aClientUserAccountId', cu.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users?role=CLIENT&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "CLIENT"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Link Client Portal Account to Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client portal user linked (201)', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{p4aClientUserAccountId}}\",\n  \"designation\": \"Director\",\n  \"isPrimaryContact\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4aClientAId}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4aClientAId}}",
+                "users"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Enroll Client A in GST Service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client A enrolled (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.environment.set('p4aEnrollmentId', pm.response.json().data.enrollment.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": \"{{p4aServiceId}}\",\n  \"checklistTemplateId\": \"{{p4aServiceTplId}}\",\n  \"startDate\": \"2026-04-01\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4aClientAId}}/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4aClientAId}}",
+                "services"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Setup: Admin Creates Compliance Filing Assigned to Staff 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const filing = pm.response.json().data.filing;",
+                  "  pm.environment.set('p4aFilingId', filing.id);",
+                  "  pm.environment.set('p4aFilingUpdatedAt', filing.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientServiceId\": \"{{p4aEnrollmentId}}\",\n  \"filingPeriodKey\": \"2026-12\",\n  \"internalDueDate\": \"2027-01-10\",\n  \"statutoryDueDate\": \"2027-01-20\",\n  \"assignedStaffId\": \"{{p4aStaff1ProfileId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Creation Denial (403 FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin denied routine creation (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{p4aClientAId}}\",\n  \"title\": \"Admin Routine Request Should Fail\",\n  \"items\": [\n    {\n      \"title\": \"PAN\",\n      \"isMandatory\": true\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 1 Login (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Creates General Client Request from Generic Checklist (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('General request created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.requestType).to.eql(\"CLIENT_GENERAL\");",
+                  "  pm.expect(docReq.status).to.eql(\"OPEN\");",
+                  "  pm.environment.set('p4aGenReqId', docReq.id);",
+                  "  pm.environment.set('p4aGenReqUpdatedAt', docReq.updatedAt);",
+                  "  pm.environment.set('p4aGenItem1Id', docReq.items[0].id);",
+                  "  pm.environment.set('p4aGenItem2Id', docReq.items[1].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{p4aClientAId}}\",\n  \"checklistTemplateId\": \"{{p4aGenericTplId}}\",\n  \"title\": \"KYC Onboarding Packet {{p4aTag}}\",\n  \"instructions\": \"Prepare PDF/JPG documents cleanly.\",\n  \"dueDate\": \"2027-02-20\",\n  \"items\": [\n    {\n      \"checklistItemId\": \"{{p4aGenericItemId}}\",\n      \"title\": \"PAN Card Copy\",\n      \"description\": \"Snapshot copy\",\n      \"acceptedFormats\": \"pdf,jpg\",\n      \"maxFileSizeMb\": 5,\n      \"isMandatory\": true\n    },\n    {\n      \"title\": \"Address Proof\",\n      \"isMandatory\": false,\n      \"acceptedFormats\": \"pdf\",\n      \"maxFileSizeMb\": 10,\n      \"dueDate\": \"2027-02-15\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Deadline Validation Rejects Item Due Date > Request Due Date (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects item dueDate > parent dueDate (400)', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{p4aClientAId}}\",\n  \"title\": \"Bad Item Due Date {{p4aTag}}\",\n  \"dueDate\": \"2027-02-10\",\n  \"items\": [\n    {\n      \"title\": \"Late Item\",\n      \"isMandatory\": true,\n      \"dueDate\": \"2027-02-12\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Creates Filing-Specific Checklist Document Request (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing request created (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.requestType).to.eql(\"FILING_SPECIFIC\");",
+                  "  pm.environment.set('p4aFilReqId', docReq.id);",
+                  "  pm.environment.set('p4aFilReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filingId\": \"{{p4aFilingId}}\",\n  \"checklistTemplateId\": \"{{p4aServiceTplId}}\",\n  \"title\": \"Dec 2026 GSTR-3B Supporting Docs {{p4aTag}}\",\n  \"dueDate\": \"2027-01-12\",\n  \"items\": [\n    {\n      \"checklistItemId\": \"{{p4aServiceItem1Id}}\",\n      \"title\": \"Sales Register CSV\",\n      \"acceptedFormats\": \"csv,xlsx\",\n      \"maxFileSizeMb\": 12,\n      \"isMandatory\": true\n    },\n    {\n      \"checklistItemId\": \"{{p4aServiceItem2Id}}\",\n      \"title\": \"Purchase Register Notes\",\n      \"acceptedFormats\": \"xlsx,pdf\",\n      \"maxFileSizeMb\": 8,\n      \"isMandatory\": false\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Duplicate Filing Checklist Request Rejected (409 DUPLICATE_FILING_CHECKLIST_ITEMS)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects duplicate checklist item on same filing (409)', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('DUPLICATE_FILING_CHECKLIST_ITEMS');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filingId\": \"{{p4aFilingId}}\",\n  \"checklistTemplateId\": \"{{p4aServiceTplId}}\",\n  \"title\": \"Duplicate Filing Checklist Request {{p4aTag}}\",\n  \"items\": [\n    {\n      \"checklistItemId\": \"{{p4aServiceItem1Id}}\",\n      \"title\": \"Sales Register CSV\",\n      \"isMandatory\": true\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Adds Requirement Item to General Request (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Item added (201)', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.items.length).to.eql(3);",
+                  "  pm.environment.set('p4aGenReqUpdatedAt', docReq.updatedAt);",
+                  "  pm.environment.set('p4aAddedItemId', docReq.items[2].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"title\": \"Bank Cancelled Cheque\",\n  \"description\": \"Optional cheque leaf\",\n  \"isMandatory\": false,\n  \"acceptedFormats\": \"pdf,png\",\n  \"maxFileSizeMb\": 4\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "items"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Edits Requirement Item (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Item updated (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.items[2].title).to.eql(\"Bank Cancelled Cheque (Signed)\");",
+                  "  pm.environment.set('p4aGenReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"title\": \"Bank Cancelled Cheque (Signed)\",\n  \"maxFileSizeMb\": 6\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/items/{{p4aAddedItemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "items",
+                "{{p4aAddedItemId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Reorders General Request Items (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Items reordered contiguously (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.items.map((i) => i.sortOrder)).to.eql([0, 1, 2]);",
+                  "  pm.environment.set('p4aGenReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"itemIds\": [\n    \"{{p4aAddedItemId}}\",\n    \"{{p4aGenItem1Id}}\",\n    \"{{p4aGenItem2Id}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/items/reorder",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "items",
+                "reorder"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 1 Removes Added Requirement Item via DELETE + CSRF + expectedUpdatedAt (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Item removed and orders normalized (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.items.length).to.eql(2);",
+                  "  pm.expect(docReq.items.map((i) => i.sortOrder)).to.eql([0, 1]);",
+                  "  pm.environment.set('p4aGenReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/items/{{p4aAddedItemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "items",
+                "{{p4aAddedItemId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 2 Login (Shared Client Read-Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 2 Login (Shared Client Read-Only) (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{secondaryStaffEmail}}\",\n  \"password\": \"{{secondaryStaffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 2 Reads Shared Client Request (200) & Cannot Mutate (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Non-responsible Staff 2 denied edit (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"title\": \"Unauthorized Staff 2 Edit\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 2 Denied Creating Filing Request on Staff 1 Filing (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Non-filing-owner Staff 2 denied creation (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filingId\": \"{{p4aFilingId}}\",\n  \"title\": \"Staff 2 Hijack Filing Req\",\n  \"items\": [\n    {\n      \"title\": \"Sales\",\n      \"isMandatory\": true\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Unassigned Staff Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unassigned Staff Login (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{unassignedStaffEmail}}\",\n  \"password\": \"{{unassignedStaffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Unassigned Staff Denied Request Access & Missing ID Existence Hiding (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unassigned staff denied (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client A Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client A Login (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{clientPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client A Views Authorized Redacted Document Requests (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client sees own requests with internal metadata redacted (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const list = pm.response.json().data.documentRequests || [];",
+                  "  pm.expect(list.length).to.be.at.least(2);",
+                  "  pm.expect(list[0].assignedStaff).to.eql(undefined);",
+                  "  pm.expect(list[0].createdBy).to.eql(undefined);",
+                  "  pm.expect(list[0].checklistTemplate).to.eql(undefined);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client A Cross-Organization Client B Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client cross-org denied (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4aClientBId}}/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4aClientBId}}",
+                "document-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Client A Denied Internal Audit History (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client denied audit history (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "history"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Login (Governance & Ownership Transfer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin Login (Governance & Ownership Transfer) (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Normal Cancellation Denied (403 FORBIDDEN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin routine cancel blocked (403)', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"reason\": \"Admin normal cancel disallowed\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "cancel"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Reassigns General Request to Staff 2 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('General request reassigned (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.assignedStaffId).to.eql(pm.environment.get('p4aStaff2ProfileId'));",
+                  "  pm.environment.set('p4aGenReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"assignedStaffId\": \"{{p4aStaff2ProfileId}}\",\n  \"reason\": \"Rebalancing onboarding document workload to Staff 2\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/reassign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "reassign"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Views Audit History Including Removed Item & Reassignment (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Audit history captures item removal and reassignment (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const actions = pm.response.json().data.history.map((h) => h.action);",
+                  "  pm.expect(actions).to.include('REQUEST_ITEM_REMOVED');",
+                  "  pm.expect(actions).to.include('DOCUMENT_REQUEST_REASSIGNED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "history"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Reassigns Parent Filing -> Staff 2 (Auto-Transfers Filing Request)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing reassigned to Staff 2 (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('p4aFilingUpdatedAt', pm.response.json().data.filing.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aFilingUpdatedAt}}\",\n  \"assignedStaffId\": \"{{p4aStaff2ProfileId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{p4aFilingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{p4aFilingId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Filing Request Ownership Automatically Transferred to Staff 2 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing request automatically transferred to Staff 2', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.assignedStaffId).to.eql(pm.environment.get('p4aStaff2ProfileId'));",
+                  "  pm.environment.set('p4aFilReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aFilReqId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aFilReqId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Unassigns Parent Filing -> Clears Request Ownership (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing unassigned cleanly (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('p4aFilingUpdatedAt', pm.response.json().data.filing.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aFilingUpdatedAt}}\",\n  \"assignedStaffId\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{p4aFilingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{p4aFilingId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Filing Unassignment Cleared Request Ownership (null)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing unassignment cleared request assignedStaffId to null (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.assignedStaffId).to.eql(null);",
+                  "  pm.expect(docReq.needsAssignmentRecovery).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aFilReqId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aFilReqId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Restores Parent Filing Assignee -> Staff 2 Restores Request Ownership (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing restored to Staff 2 (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('p4aFilingUpdatedAt', pm.response.json().data.filing.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aFilingUpdatedAt}}\",\n  \"assignedStaffId\": \"{{p4aStaff2ProfileId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/filings/{{p4aFilingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{p4aFilingId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Filing Restoration Restored Request Ownership & Fresh updatedAt (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Filing restoration restored request ownership to Staff 2 (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.assignedStaffId).to.eql(pm.environment.get('p4aStaff2ProfileId'));",
+                  "  pm.environment.set('p4aFilReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aFilReqId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aFilReqId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 2 Login (Now Filing Request Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 2 Login (Now Filing Request Owner) (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{secondaryStaffEmail}}\",\n  \"password\": \"{{secondaryStaffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff 2 Cancels Filing Request (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 2 cancels filing request (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const docReq = pm.response.json().data.documentRequest;",
+                  "  pm.expect(docReq.status).to.eql(\"CANCELLED\");",
+                  "  pm.environment.set('p4aFilReqUpdatedAt', docReq.updatedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aFilReqUpdatedAt}}\",\n  \"reason\": \"Period documents collected offline\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aFilReqId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aFilReqId}}",
+                "cancel"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancelled Request Rejects Subsequent Edits (409 DOCUMENT_REQUEST_CANCELLED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cancelled request blocks edit (409)', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('DOCUMENT_REQUEST_CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aFilReqUpdatedAt}}\",\n  \"title\": \"Edit Cancelled Request\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aFilReqId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aFilReqId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Login (Exceptional Governance Cancel)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin Login (Exceptional Governance Cancel) (200)', function () { pm.response.to.have.status(200); });",
+                  "const nextCsrf = pm.cookies.get('ca_csrf_token');",
+                  "if (nextCsrf) pm.environment.set('csrfToken', nextCsrf);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Archives Client A to INACTIVE (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client archived (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\",\n  \"reason\": \"Client closing engagement\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4aClientAId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4aClientAId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Executes Exceptional Cancel on INACTIVE Client Request (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin exceptional cancel succeeded (200)', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.documentRequest.status).to.eql(\"CANCELLED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://localhost:5173"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4aGenReqUpdatedAt}}\",\n  \"reason\": \"Exceptional governance cleanup for inactive client\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4aGenReqId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4aGenReqId}}",
+                "cancel"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

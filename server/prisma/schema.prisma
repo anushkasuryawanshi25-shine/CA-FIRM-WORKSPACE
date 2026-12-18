@@ -274,10 +274,11 @@ model StaffProfile {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  clientAssignments ClientAssignment[]
-  assignedFilings   Filing[]           @relation("FilingAssignedStaff")
-  assignedTasks     Task[]             @relation("TaskAssignedTo")
+  user                     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientAssignments        ClientAssignment[]
+  assignedFilings          Filing[]           @relation("FilingAssignedStaff")
+  assignedDocumentRequests DocumentRequest[]  @relation("DocRequestAssignedStaff")
+  assignedTasks            Task[]             @relation("TaskAssignedTo")
 
   @@map("staff_profiles")
 }
@@ -395,11 +396,12 @@ model ChecklistTemplate {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  service        Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  createdBy      User            @relation("ChecklistCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  items          ChecklistItem[]
-  clientServices ClientService[]
-  filings        Filing[]
+  service          Service?          @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  createdBy        User              @relation("ChecklistCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  items            ChecklistItem[]
+  clientServices   ClientService[]
+  filings          Filing[]
+  documentRequests DocumentRequest[]
 
   @@index([serviceId, isDefaultForService, isActive])
   @@map("checklist_templates")
@@ -573,25 +575,32 @@ model FilingAcknowledgement {
 // ==========================================
 
 model DocumentRequest {
-  id           String                @id @default(uuid()) @db.Char(36)
-  clientId     String                @db.Char(36)
-  filingId     String?               @db.Char(36)
-  title        String                @db.VarChar(200)
-  instructions String?               @db.Text
-  dueDate      DateTime?
-  status       DocumentRequestStatus @default(OPEN)
-  createdById  String                @db.Char(36)
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  id                  String                @id @default(uuid()) @db.Char(36)
+  clientId            String                @db.Char(36)
+  filingId            String?               @db.Char(36)
+  assignedStaffId     String?               @db.Char(36)
+  checklistTemplateId String?               @db.Char(36)
+  title               String                @db.VarChar(200)
+  instructions        String?               @db.Text
+  dueDate             DateTime?
+  status              DocumentRequestStatus @default(OPEN)
+  cancelledAt         DateTime?
+  createdById         String                @db.Char(36)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
-  client    Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  filing    Filing?       @relation(fields: [filingId], references: [id], onDelete: Cascade)
-  createdBy User          @relation("DocRequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  items     RequestItem[]
-  comments  Comment[]
+  client            Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  filing            Filing?            @relation(fields: [filingId], references: [id], onDelete: Cascade)
+  assignedStaff     StaffProfile?      @relation("DocRequestAssignedStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  checklistTemplate ChecklistTemplate? @relation(fields: [checklistTemplateId], references: [id], onDelete: SetNull)
+  createdBy         User               @relation("DocRequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  items             RequestItem[]
+  comments          Comment[]
 
   @@index([clientId, status])
   @@index([filingId])
+  @@index([assignedStaffId, status])
+  @@index([checklistTemplateId])
   @@map("document_requests")
 }
 
@@ -601,6 +610,9 @@ model RequestItem {
   checklistItemId       String?           @db.Char(36)
   title                 String            @db.VarChar(200)
   description           String?           @db.Text
+  acceptedFormats       String            @default("pdf,jpg,jpeg,png,xlsx,csv") @db.VarChar(150)
+  maxFileSizeMb         Int               @default(15)
+  dueDate               DateTime?
   isMandatory           Boolean           @default(true)
   sortOrder             Int               @default(0)
   status                RequestItemStatus @default(REQUESTED)

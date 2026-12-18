@@ -1,5 +1,6 @@
 import { invalidateFilingQueries } from './filings.api';
 import { invalidateTaskQueries } from './tasks.api';
+import { invalidateDocumentRequestQueries } from './documentRequests.api';
 
 export async function invalidateUserAndStaffQueries(queryClient) {
   await Promise.all([
@@ -17,8 +18,11 @@ export async function invalidateUserAndStaffQueries(queryClient) {
     queryClient.invalidateQueries({ queryKey: ['task-create-client-staff'] }),
     queryClient.invalidateQueries({ queryKey: ['task-edit-client-staff'] }),
     queryClient.invalidateQueries({ queryKey: ['tasks-filter-staff'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-filter-staff'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-reassign-staff'] }),
     invalidateFilingQueries(queryClient),
     invalidateTaskQueries(queryClient),
+    invalidateDocumentRequestQueries(queryClient),
   ]);
 }
 
@@ -36,12 +40,17 @@ export async function invalidateClientQueries(queryClient, { clientId = null } =
     queryClient.invalidateQueries({ queryKey: ['filing-filter-clients'] }),
     queryClient.invalidateQueries({ queryKey: ['task-create-clients'] }),
     queryClient.invalidateQueries({ queryKey: ['tasks-filter-clients'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-create-clients'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-filter-clients'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-reassign-staff'] }),
     queryClient.invalidateQueries({ queryKey: ['client-portal-home-clients'] }),
     queryClient.invalidateQueries({ queryKey: ['client-portal-profiles'] }),
     queryClient.invalidateQueries({ queryKey: ['client-portal-linked-entities'] }),
     queryClient.invalidateQueries({ queryKey: ['client-portal-filings-clients'] }),
+    queryClient.invalidateQueries({ queryKey: ['client-portal-doc-requests-clients'] }),
     invalidateFilingQueries(queryClient, { clientId }),
     invalidateTaskQueries(queryClient, { clientId }),
+    invalidateDocumentRequestQueries(queryClient, { clientId }),
   ];
 
   if (clientId) {
@@ -73,6 +82,7 @@ export async function invalidateServiceAndChecklistQueries(
     queryClient.invalidateQueries({ queryKey: ['filing-create-enrollments'] }),
     queryClient.invalidateQueries({ queryKey: ['filings-filter-client-enrollments'] }),
     queryClient.invalidateQueries({ queryKey: ['client-portal-filings-services'] }),
+    queryClient.invalidateQueries({ queryKey: ['doc-request-eligible-checklists'] }),
     invalidateFilingQueries(queryClient),
   ];
 

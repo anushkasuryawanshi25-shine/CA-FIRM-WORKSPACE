@@ -22,6 +22,7 @@ import {
   updateFilingMetadataHandler,
 } from './filings.controller.js';
 import { nestedFilingTasksRouter } from '../tasks/tasks.routes.js';
+import { nestedFilingDocumentRequestsRouter } from '../documentRequests/documentRequests.routes.js';
 
 // Mounted at /api/v1/filings
 const router = Router();
@@ -74,6 +75,9 @@ router.get(
 
 // Filing-scoped tasks (Phase 3B Batch 4)
 router.use('/:filingId/tasks', nestedFilingTasksRouter);
+
+// Filing-scoped document requests (Phase 4A)
+router.use('/:filingId/document-requests', nestedFilingDocumentRequestsRouter);
 
 export default router;
 

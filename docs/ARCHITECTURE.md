@@ -36,10 +36,11 @@ ca-firm-workspace/
 │       ├── api/                  # Axios client, interceptors, endpoint modules & cross-module invalidation helpers (`invalidation.js`)
 │       ├── components/           # Shared UI primitives (ui/), tables, badges, modals
 │       ├── layouts/              # WorkspaceShell (Admin/Staff), ClientShell (with mobile drawer toggle), AuthLayout
-│   │   └── features/             # Domain feature components & route views (implemented through Phase 3B Batches 1–5)
+│   │   └── features/             # Domain feature components & route views (implemented through Phase 4A)
 │   │       ├── auth/
 │   │       ├── clients/
 │   │       ├── clientServices/   # Phase 3B Batch 2: Enrollments, checklists, recurrence & portal views
+│   │       ├── documentRequests/ # Phase 4A: Staff authoring, checklist snapshots, Admin monitor/reassign & Client Portal requests
 │   │       ├── filings/          # Phase 3B Batch 3/5: Filing directory, details, state machine, timeline, portal & FilingTaskAdvisory
 │   │       ├── services/         # Phase 3B Batch 1: Service catalog, checklists & shared filter hooks
 │   │       ├── staff/
@@ -47,7 +48,7 @@ ca-firm-workspace/
 │   │       ├── users/
 │   │       ├── workspace/
 │   │       ├── system/
-│   │       ├── documents/        # Planned (Phase 4)
+│   │       ├── documents/        # Planned (Phase 4B–4C: upload, versions, reviews, downloads)
 │   │       ├── calendar/         # Planned (Phase 5)
 │   │       ├── notifications/    # Planned (Phase 5)
 │   │       ├── analytics/        # Planned (Phase 6)
@@ -59,8 +60,8 @@ ca-firm-workspace/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma         # 25 Prisma models (17 active through Phase 3B Batches 1–5; 8 schema-ready for Phases 4–6)
-    │   ├── migrations/           # 6 applied MySQL migrations
+    │   ├── schema.prisma         # 25 Prisma models (19 active through Phase 4A; 6 schema-ready for Phases 4B–6)
+    │   ├── migrations/           # 7 applied MySQL migrations
     │   └── seed.js               # Planned optional dev seed (not yet created)
     ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
     │   ├── documents/
@@ -84,7 +85,8 @@ ca-firm-workspace/
     │       ├── clientServices/   # Phase 3B Batch 2/5: Client-service enrollment, checklists & recurrence rules
     │       ├── filings/          # Phase 3B Batch 3/5: Filings, canonical periods, metadata edits, state machine & reopen auto-clear recovery
     │       ├── tasks/            # Phase 3B Batch 4/5: Standalone & filing-linked tasks, transitions, locks & history
-    │       ├── documents/        # Planned (Phase 4)
+    │       ├── documentRequests/ # Phase 4A: General & filing-linked document requests, checklist snapshots & ownership sync
+    │       ├── documents/        # Planned (Phase 4B–4C: uploads, versioning, SHA-256 checks, reviews & downloads)
     │       ├── calendar/         # Planned (Phase 5)
     │       ├── comments/         # Planned (Phase 5)
     │       ├── notifications/    # Phase 2B partial: delivery.service.js only (in-app DB notifications planned Phase 5)
@@ -129,7 +131,7 @@ Every endpoint enforces two layers:
 2. **Scope Guard (Service / Middleware)**:
    - `ADMIN`: Firm-wide access.
    - `STAFF`: Verified against active `ClientAssignment` (`clientId`, `staffProfileId`, `isActive: true`) and/or current `Filing.assignedStaffId` / `Task` ownership rules (for tasks, non-responsible assigned staff can read accessible client tasks, while edits/transitions require current responsibility and `STAFF` cancellation requires both `createdById === actor.id` and `assignedToId === staffProfile.id`). Unassigned, inactive-client, or missing entity IDs return a uniform `403 Forbidden` to prevent existence oracles (`ADMIN` retains `404` for nonexistent IDs).
-   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Internal operational modules such as `/api/v1/tasks*`, `/api/v1/filings/:id/tasks`, `/api/v1/clients/:id/tasks`, `/api/v1/services*`, `/api/v1/checklists*`, `/api/v1/client-services` (global), and `/api/v1/staff*` are blocked (`403`), missing/unlinked IDs return `403` cleanly, and portal DTOs strip confidential metadata (`notes`, `internalSummary`, internal history reasons). Cross-module transactional locks follow a deterministic top-down hierarchy (`Client -> Service -> ChecklistTemplate -> ClientService -> sorted Users -> sorted StaffProfiles -> ClientAssignments -> Filing -> Task`) paired with strict transient MySQL lock error handling (`P2034` and MySQL `1213`/`1205`) — reducing lock inversions without claiming deadlocks are impossible.
+   - `CLIENT`: Verified against `ClientUser` (`clientId`, `userId`, `isActive: true`). Internal operational modules such as `/api/v1/tasks*`, `/api/v1/filings/:id/tasks`, `/api/v1/clients/:id/tasks`, `/api/v1/services*`, `/api/v1/checklists*`, `/api/v1/client-services` (global), `/api/v1/staff*`, and `/api/v1/document-requests/:id/history` (plus routine/Admin document request mutations) are blocked (`403`), missing/unlinked IDs return `403` cleanly, and portal DTOs strip confidential metadata (`notes`, `internalSummary`, `assignedStaff*`, `checklistTemplate*`, `createdBy*`, internal history reasons). Cross-module transactional locks follow a deterministic top-down hierarchy (`Client -> Service -> ChecklistTemplate -> ClientService -> sorted Users -> sorted StaffProfiles -> ClientAssignments -> Filing -> Task / DocumentRequest -> RequestItem`, omitting `Service`/`ClientService` intentionally inside `documentRequests` transactions where those tables are untouched) paired with strict transient MySQL lock error handling (`P2034` and MySQL `1213`/`1205`) — reducing lock inversions without claiming deadlocks are impossible.
 
 ### 4.4 File Upload & Storage Isolation
 - **Private Storage**: Uploaded documents and filing acknowledgements are stored in `server/storage/documents/` and `server/storage/acknowledgements/` using UUID-based filenames (e.g., `<uuid>.pdf`).

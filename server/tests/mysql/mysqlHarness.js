@@ -189,10 +189,28 @@ export async function runConcurrent(tasks) {
  */
 export async function cleanupTempTestFixtures(
   prisma,
-  { serviceIds = [], templateIds = [], clientIds = [], clientServiceIds = [], filingIds = [], taskIds = [], userIds = [] }
+  {
+    serviceIds = [],
+    templateIds = [],
+    clientIds = [],
+    clientServiceIds = [],
+    filingIds = [],
+    documentRequestIds = [],
+    taskIds = [],
+    userIds = [],
+  }
 ) {
   const entityIds = [
-    ...new Set([...serviceIds, ...templateIds, ...clientIds, ...clientServiceIds, ...filingIds, ...taskIds, ...userIds]),
+    ...new Set([
+      ...serviceIds,
+      ...templateIds,
+      ...clientIds,
+      ...clientServiceIds,
+      ...filingIds,
+      ...documentRequestIds,
+      ...taskIds,
+      ...userIds,
+    ]),
   ];
 
   // Collect any checklist item IDs under tracked templates so their audit logs are cleaned up too
@@ -258,10 +276,37 @@ export async function cleanupTempTestFixtures(
   }
   const trackedTaskIds = [...trackedTaskSet];
 
+  const trackedDocReqSet = new Set(documentRequestIds);
+  if (clientIds.length > 0 || trackedFilingIds.length > 0 || userIds.length > 0) {
+    const relatedDocReqs = await prisma.documentRequest.findMany({
+      where: {
+        OR: [
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
+          ...(trackedFilingIds.length > 0 ? [{ filingId: { in: trackedFilingIds } }] : []),
+          ...(userIds.length > 0 ? [{ createdById: { in: userIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    for (const dr of relatedDocReqs) trackedDocReqSet.add(dr.id);
+  }
+  const trackedDocReqIds = [...trackedDocReqSet];
+
+  let trackedRequestItemIds = [];
+  if (trackedDocReqIds.length > 0) {
+    const reqItems = await prisma.requestItem.findMany({
+      where: { documentRequestId: { in: trackedDocReqIds } },
+      select: { id: true },
+    });
+    trackedRequestItemIds = reqItems.map((ri) => ri.id);
+  }
+
   const allAuditTargets = [
     ...entityIds,
     ...itemIds,
     ...trackedFilingIds,
+    ...trackedDocReqIds,
+    ...trackedRequestItemIds,
     ...trackedTaskIds,
     ...trackedAssignmentIds,
     ...staffProfileIds,
@@ -282,6 +327,15 @@ export async function cleanupTempTestFixtures(
   if (trackedTaskIds.length > 0) {
     await prisma.task.deleteMany({
       where: { id: { in: trackedTaskIds } },
+    });
+  }
+
+  if (trackedDocReqIds.length > 0) {
+    await prisma.requestItem.deleteMany({
+      where: { documentRequestId: { in: trackedDocReqIds } },
+    });
+    await prisma.documentRequest.deleteMany({
+      where: { id: { in: trackedDocReqIds } },
     });
   }
 

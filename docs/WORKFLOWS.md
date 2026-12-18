@@ -100,25 +100,31 @@ Every transition executes inside a `Serializable` `prisma.$transaction` with `FO
 
 ---
 
-## 3. Document Request & Verification Workflow *(Planned — Phase 4)*
+## 3. Document Request & Verification Workflow *(Phase 4A Requests Implemented; Phases 4B–4C Uploads, Storage & Review Planned)*
 
-### 3.1 Item-Level State Machine
-`REQUESTED` → `SUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
-`CORRECTION_REQUIRED` → `RESUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
+### 3.1 Request & Item States (`DocumentRequest` / `RequestItem`)
+- **DocumentRequest Statuses**: `OPEN` → `PARTIALLY_SUBMITTED` → `UNDER_REVIEW` → `COMPLETED` | `CANCELLED` (Phase 4A creates and manages `OPEN` and `CANCELLED` lifecycles; submission/review transitions arrive in Phases 4B–4C).
+- **Item-Level State Machine *(Initial `REQUESTED` Snapshot in Phase 4A; Uploads & Reviews Planned Phases 4B–4C)***:
+  `REQUESTED` → `SUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
+  `CORRECTION_REQUIRED` → `RESUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
 
 ### 3.2 Operational Rules
-1. **Checklist Instantiation**: Creating a `DocumentRequest` for a `Filing` (or `Client`) copies items from a `ChecklistTemplate` (or custom list), setting `isMandatory`, `title`, `description`, and initial status `REQUESTED`.
-2. **Client Portal Upload**:
-   - `CLIENT` uploads a file to a `REQUESTED` or `CORRECTION_REQUIRED` item.
-   - Server validates file type/size, computes SHA-256 hash, checks duplicate hashes for the client (returning duplicate warning metadata if matched, and preventing exact re-upload to the same item if identical hash already active), stores file privately with UUID key, creates `Document` + `DocumentVersion` (`versionNumber = prev + 1`, `source = 'CLIENT_PORTAL'`), and transitions item to `SUBMITTED` (if first upload) or `RESUBMITTED` (if previously `CORRECTION_REQUIRED`).
-3. **Offline Staff Upload (On Behalf of Client)**:
-   - Authorized `STAFF` or `ADMIN` may upload a document received via WhatsApp/email/physical copy on behalf of the client.
-   - Recorded with `source = 'STAFF_OFFLINE_UPLOAD'` and `uploadedById = staffUser.id`, preserving complete provenance.
-4. **Item Review**:
-   - `STAFF` (assigned) or `ADMIN` marks an item `UNDER_REVIEW` (optional explicit step or direct review from `SUBMITTED`/`RESUBMITTED`) and submits a `DocumentReview` decision:
-     - `ACCEPTED`: Item status becomes `ACCEPTED`. If all mandatory items across the filing's active requests are `ACCEPTED` and filing is in `AWAITING_DOCUMENTS`, the system notifies the assigned staff (and optionally auto-advances or highlights readiness for `READY_FOR_PREPARATION`).
-     - `CORRECTION_REQUIRED`: Requires non-empty `rejectionReason`. Item status becomes `CORRECTION_REQUIRED`. Client receives an actionable notification with the exact rejection reason.
-5. **Version Preservation**: Older `DocumentVersion` rows are never overwritten or deleted on resubmission; `Document.currentVersionId` points to the latest version while full history remains downloadable by authorized users.
+1. **Checklist Instantiation & Snapshot Provenance *(Implemented — Phase 4A)***:
+   - Only active client-assigned `STAFF` create `CLIENT_GENERAL` or self-assigned `FILING_SPECIFIC` document requests (`ADMIN` and `CLIENT` denied `403`).
+   - Creating a request copies selected items (or accepts custom requirements) into immutable item snapshots (`title`, `description`, `acceptedFormats`, `maxFileSizeMb <= 15`, `isMandatory`, `dueDate`, `sortOrder`, optional `checklistItemId`) with initial status `REQUESTED`. Subsequent edits or deletions on the master `ChecklistTemplate`/`ChecklistItem` do not mutate existing `RequestItem` snapshots.
+   - `GET /api/v1/checklists` returns `templates` with `itemsCount`; empty (`0`-item) templates (e.g., an empty generic checklist) are excluded from selectable request loading with an explanatory UI notice, loading/error/empty states stay cleanly separated, and switching filings clears stale snapshot provenance without silent service-default fallback.
+   - Creating active duplicate `checklistItemId` requirements across non-cancelled requests on the same filing is blocked (`409 DUPLICATE_FILING_CHECKLIST_ITEMS`).
+2. **Responsibility Ownership, Filing Sync & Governance *(Implemented — Phase 4A)***:
+   - `FILING_SPECIFIC` non-terminal requests automatically follow parent `Filing.assignedStaffId` transactionally (`syncOpenFilingDocumentRequestsOwnership` during filing reassignment, unassignment, and `ADMIN` `CANCELLED -> CREATED` filing reopening `FILING_REOPEN_AUTO_CLEAR`).
+   - `ADMIN` retains firm-wide monitoring, `CLIENT_GENERAL` staff reassignment, controlled `FILING_SYNC_RECOVERY` (**Sync to Filing Assignee** when drifted), and exceptional `OPEN` cancellation (only when client `INACTIVE`, parent filing closed, or zero eligible active staff exist). Non-`ADMIN` missing/unauthorized lookups return uniform `403`; `CLIENT` DTOs strip staff identities, checklist metadata, recovery flags, and audit history.
+3. **Active vs. Historical Requirement Counts *(Implemented — Phase 4A)***:
+   - Directory and contextual Client/Filing `counts` (`totalRequirements`, `mandatoryRequirements`, `optionalRequirements`, `overdueRequirements`) sum items strictly from non-terminal requests (`OPEN`, `PARTIALLY_SUBMITTED`, `UNDER_REVIEW`), excluding `CANCELLED` and `COMPLETED` requests while preserving `counts.total`, `counts.cancelled`, `counts.completed`, per-request `itemsSummary`, and full audit history.
+4. **Client Portal Upload *(Planned — Phase 4B)***:
+   - `CLIENT` uploads a file to a `REQUESTED` or `CORRECTION_REQUIRED` item; server validates MIME/magic bytes, enforces `maxFileSizeMb` & `acceptedFormats`, computes SHA-256 hash, stores privately with UUID key, creates `Document` + `DocumentVersion`, and transitions item to `SUBMITTED` or `RESUBMITTED`.
+5. **Offline Staff Upload *(Planned — Phase 4B)***:
+   - Authorized `STAFF` or `ADMIN` uploads a document received offline on behalf of a client (`uploadSource = 'STAFF_OFFLINE_UPLOAD'`), preserving full provenance.
+6. **Item Review & Version Preservation *(Planned — Phase 4C)***:
+   - `STAFF` or `ADMIN` reviews submitted versions (`UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED` with required rejection reason) while retaining all prior `DocumentVersion` files immutably.
 
 ---
 
