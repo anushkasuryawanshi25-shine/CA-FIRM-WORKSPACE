@@ -90,6 +90,11 @@ export async function cancelDocumentRequestRequest(requestId, payload) {
   return response.data.data.documentRequest;
 }
 
+export async function completeDocumentRequestRequest(requestId, payload) {
+  const response = await apiClient.post(`/document-requests/${requestId}/complete`, payload);
+  return response.data.data.documentRequest;
+}
+
 export async function reassignDocumentRequestRequest(requestId, payload) {
   const response = await apiClient.patch(`/document-requests/${requestId}/reassign`, payload);
   return response.data.data.documentRequest;

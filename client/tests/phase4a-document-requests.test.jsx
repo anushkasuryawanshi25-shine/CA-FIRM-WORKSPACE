@@ -314,7 +314,7 @@ describe('Phase 4A — Document Requests Frontend Pages & RBAC Tests', () => {
     await flushUi();
 
     expect(container.querySelector('select[aria-label="Filter by organization"]')).toBeTruthy();
-    expect(container.textContent).toContain('Online document uploads and correction resubmissions will be enabled');
+    expect(container.textContent).toContain('Select any active document request below to upload requested files');
     const uploadBtns = [...container.querySelectorAll('button')].filter((b) =>
       /upload|approve|reject/i.test(b.textContent)
     );
@@ -832,7 +832,7 @@ describe('Phase 4A — Document Requests Frontend Pages & RBAC Tests', () => {
 
     expect(container.textContent).toContain('Active Requirements');
     expect(container.textContent).toContain('3 mandatory • 1 optional');
-    expect(container.textContent).toContain('1 cancelled • 0 completed');
+    expect(container.textContent).toContain('0 completed • 1 cancelled');
     expect(container.textContent).toContain('Overdue Items');
 
     await act(async () => {

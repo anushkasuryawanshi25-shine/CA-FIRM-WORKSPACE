@@ -10,6 +10,11 @@ import {
   updateRequestItemSchema,
 } from '../../src/modules/documentRequests/documentRequests.validation.js';
 import {
+  computeCollectionProgress,
+  deriveSynchronizedDocumentRequestStatus,
+  validateExplicitCollectionCompletion,
+} from '../../src/modules/documentRequests/documentRequests.status.js';
+import {
   computeDocumentRequestPermissions,
   computeItemsSummary,
   formatDocumentRequestForActor,
@@ -257,5 +262,94 @@ describe('Phase 4A Document Requests Validation & DTO Unit Tests', () => {
     expect(staffPerms.canEditMetadata).toBe(true);
     expect(staffPerms.canManageItems).toBe(true);
     expect(staffPerms.canCancel).toBe(true);
+  });
+
+  it('derives DocumentRequest statuses and enforces all hybrid collection completion preconditions', () => {
+    // 1. Zero-item requests remain OPEN and fail explicit completion cleanly
+    const zeroDerived = deriveSynchronizedDocumentRequestStatus([], { status: 'OPEN' });
+    expect(zeroDerived.nextStatus).toBe('OPEN');
+    expect(zeroDerived.shouldAutoComplete).toBe(false);
+    expect(() =>
+      validateExplicitCollectionCompletion({ request: { status: 'OPEN' }, items: [], payload: {} })
+    ).toThrow(/At least one valid requirement/i);
+
+    // 2. All accepted -> auto-complete
+    const allAccepted = deriveSynchronizedDocumentRequestStatus(
+      [
+        { id: UUID_1, isMandatory: true, status: 'ACCEPTED', documents: [{ currentVersionNumber: 1 }] },
+        { id: UUID_2, isMandatory: false, status: 'ACCEPTED', documents: [{ currentVersionNumber: 1 }] },
+      ],
+      { status: 'UNDER_REVIEW' }
+    );
+    expect(allAccepted.nextStatus).toBe('COMPLETED');
+    expect(allAccepted.shouldAutoComplete).toBe(true);
+
+    // 3. Optional pending verification keeps UNDER_REVIEW (when mandatory items accepted) and blocks explicit completion
+    const optPendingItems = [
+      { id: UUID_1, title: 'M1', isMandatory: true, status: 'ACCEPTED', documents: [{ currentVersionNumber: 1 }] },
+      { id: UUID_2, title: 'O1', isMandatory: false, status: 'SUBMITTED', documents: [{ currentVersionNumber: 1 }] },
+    ];
+    expect(deriveSynchronizedDocumentRequestStatus(optPendingItems, { status: 'OPEN' }).nextStatus).toBe('UNDER_REVIEW');
+    expect(() =>
+      validateExplicitCollectionCompletion({
+        request: { status: 'UNDER_REVIEW' },
+        items: optPendingItems,
+        payload: { confirmWaiveOptionalItems: true },
+      })
+    ).toThrow(/must be reviewed/i);
+
+    // 4. Optional CORRECTION_REQUIRED keeps PARTIALLY_SUBMITTED and requires >=5 char waiverReason
+    const optRejectedItems = [
+      { id: UUID_1, title: 'M1', isMandatory: true, status: 'ACCEPTED', documents: [{ currentVersionNumber: 1 }] },
+      { id: UUID_2, title: 'O1', isMandatory: false, status: 'CORRECTION_REQUIRED', documents: [{ currentVersionNumber: 1 }] },
+    ];
+    expect(deriveSynchronizedDocumentRequestStatus(optRejectedItems, { status: 'OPEN' }).nextStatus).toBe('PARTIALLY_SUBMITTED');
+    expect(() =>
+      validateExplicitCollectionCompletion({
+        request: { status: 'PARTIALLY_SUBMITTED' },
+        items: optRejectedItems,
+        payload: { confirmWaiveOptionalItems: true, waiverReason: 'ok' },
+      })
+    ).toThrow(/waiver reason/i);
+
+    const optRejectedPass = validateExplicitCollectionCompletion({
+      request: { status: 'PARTIALLY_SUBMITTED' },
+      items: optRejectedItems,
+      payload: { confirmWaiveOptionalItems: true, waiverReason: 'Client confirmed supplementary annexure is not applicable' },
+    });
+    expect(optRejectedPass.waivedItems).toEqual([
+      expect.objectContaining({ requestItemId: UUID_2, statusAtWaiver: 'CORRECTION_REQUIRED' }),
+    ]);
+
+    // 5. Optional-only request displays truthful label and requires waiverReason when 0 accepted
+    const optOnlyItems = [
+      { id: UUID_2, title: 'Optional Notes', isMandatory: false, status: 'REQUESTED', documents: [] },
+    ];
+    const optProgress = computeCollectionProgress(optOnlyItems, { status: 'OPEN' });
+    expect(optProgress.hasMandatoryRequirements).toBe(false);
+    expect(optProgress.mandatoryCompletionDisplay).toBe('No mandatory requirements');
+    expect(() =>
+      validateExplicitCollectionCompletion({
+        request: { status: 'OPEN' },
+        items: optOnlyItems,
+        payload: { confirmWaiveOptionalItems: true },
+      })
+    ).toThrow(/optional-only/i);
+
+    // 6. Mandatory missing/rejected blocks, and COMPLETED / CANCELLED block duplicate completion
+    expect(() =>
+      validateExplicitCollectionCompletion({
+        request: { status: 'PARTIALLY_SUBMITTED' },
+        items: [{ id: UUID_1, isMandatory: true, status: 'CORRECTION_REQUIRED', documents: [] }],
+        payload: { confirmWaiveOptionalItems: true },
+      })
+    ).toThrow(/mandatory requirements must be accepted/i);
+
+    expect(() =>
+      validateExplicitCollectionCompletion({ request: { status: 'COMPLETED' }, items: [], payload: {} })
+    ).toThrow(/already completed/i);
+    expect(() =>
+      validateExplicitCollectionCompletion({ request: { status: 'CANCELLED' }, items: [], payload: {} })
+    ).toThrow(/Cancelled/i);
   });
 });

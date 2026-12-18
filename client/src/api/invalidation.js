@@ -1,6 +1,7 @@
 import { invalidateFilingQueries } from './filings.api';
 import { invalidateTaskQueries } from './tasks.api';
 import { invalidateDocumentRequestQueries } from './documentRequests.api';
+import { invalidateDocumentQueries } from './documents.api';
 
 export async function invalidateUserAndStaffQueries(queryClient) {
   await Promise.all([
@@ -23,6 +24,7 @@ export async function invalidateUserAndStaffQueries(queryClient) {
     invalidateFilingQueries(queryClient),
     invalidateTaskQueries(queryClient),
     invalidateDocumentRequestQueries(queryClient),
+    invalidateDocumentQueries(queryClient),
   ]);
 }
 
@@ -51,6 +53,7 @@ export async function invalidateClientQueries(queryClient, { clientId = null } =
     invalidateFilingQueries(queryClient, { clientId }),
     invalidateTaskQueries(queryClient, { clientId }),
     invalidateDocumentRequestQueries(queryClient, { clientId }),
+    invalidateDocumentQueries(queryClient, { clientId }),
   ];
 
   if (clientId) {
@@ -126,4 +129,15 @@ export async function invalidateEnrollmentQueries(
   }
 
   await Promise.all(jobs);
+}
+
+export async function invalidateDocumentLifecycleQueries(
+  queryClient,
+  { requestId = null, clientId = null, filingId = null, documentId = null } = {}
+) {
+  await Promise.all([
+    invalidateDocumentRequestQueries(queryClient, { requestId, clientId, filingId }),
+    invalidateDocumentQueries(queryClient, { documentId, clientId, filingId }),
+    invalidateFilingQueries(queryClient, { filingId, clientId }),
+  ]);
 }

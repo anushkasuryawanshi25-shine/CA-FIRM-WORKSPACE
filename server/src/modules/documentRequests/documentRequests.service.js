@@ -15,6 +15,10 @@ import {
   STAFF_CREATABLE_FILING_STATES,
   STAFF_EDITABLE_FILING_STATES,
 } from './documentRequests.dto.js';
+import {
+  deriveSynchronizedDocumentRequestStatus,
+  validateExplicitCollectionCompletion,
+} from './documentRequests.status.js';
 import { normalizeTitleKey } from './documentRequests.validation.js';
 
 function addUtcDays(date, days) {
@@ -182,7 +186,8 @@ async function lockDocumentRequestRow(tx, requestId, { forbiddenOnMissing = fals
   if (typeof tx.$queryRaw === 'function') {
     rows = await tx.$queryRaw`
       SELECT id, clientId, filingId, assignedStaffId, checklistTemplateId, title, instructions,
-             dueDate, status, cancelledAt, createdById, createdAt, updatedAt
+             dueDate, status, cancelledAt, completedAt, completedById, waiverDetails,
+             createdById, createdAt, updatedAt
       FROM document_requests
       WHERE id = ${requestId}
       FOR UPDATE`;
@@ -286,15 +291,28 @@ function assertStaffParentFilingCreateEligible(filing, actorStaffProfileId) {
   }
 }
 
-function assertStaffRequestMutateEligible({ existing, client, filing, actorStaffProfileId }) {
+function assertStaffRequestMutateEligible({
+  existing,
+  client,
+  filing,
+  actorStaffProfileId,
+  allowedRequestStatuses = ['OPEN', 'PARTIALLY_SUBMITTED'],
+  allowedFilingStates = STAFF_EDITABLE_FILING_STATES,
+}) {
   if (client.status === 'INACTIVE') {
     throw new AppError(403, 'CLIENT_INACTIVE', 'Cannot modify document requests for an inactive client');
   }
-  if (existing.status !== 'OPEN') {
+  if (!allowedRequestStatuses.includes(existing.status)) {
+    const code =
+      existing.status === 'CANCELLED'
+        ? 'DOCUMENT_REQUEST_CANCELLED'
+        : existing.status === 'COMPLETED'
+          ? 'DOCUMENT_REQUEST_COMPLETED'
+          : 'REQUEST_NOT_EDITABLE_IN_STATUS';
     throw new AppError(
       409,
-      existing.status === 'CANCELLED' ? 'DOCUMENT_REQUEST_CANCELLED' : 'REQUEST_NOT_OPEN',
-      'Only OPEN document requests can be modified'
+      code,
+      `Document request cannot be modified in ${existing.status.replace(/_/g, ' ')} state`
     );
   }
   if (filing) {
@@ -304,7 +322,10 @@ function assertStaffRequestMutateEligible({ existing, client, filing, actorStaff
     if (filing.status === 'CANCELLED') {
       throw new AppError(409, 'PARENT_FILING_CANCELLED', 'Parent filing is cancelled and locked');
     }
-    if (!STAFF_EDITABLE_FILING_STATES.has(filing.status)) {
+    if (!allowedFilingStates.has(filing.status)) {
+      if (filing.status === 'ON_HOLD') {
+        throw new AppError(409, 'FILING_ON_HOLD', 'Cannot perform this action while the parent filing is ON_HOLD');
+      }
       throw new AppError(
         403,
         'FILING_LOCKED_FOR_STAFF_EDIT',
@@ -1262,10 +1283,15 @@ export async function addRequestItem({ actor, requestId, payload, ipAddress = nu
 
         await normalizeRequestItemOrders(tx, existing.id);
 
+        const nextItemsAfterAdd = [
+          ...existingItems,
+          { ...createdItem, documents: [] },
+        ];
+        const { nextStatus } = deriveSynchronizedDocumentRequestStatus(nextItemsAfterAdd, existing);
         const nextUpdatedAt = advanceMonotonicUpdatedAt(existing.updatedAt);
         const saved = await tx.documentRequest.update({
           where: { id: existing.id },
-          data: { updatedAt: nextUpdatedAt },
+          data: { status: nextStatus, updatedAt: nextUpdatedAt },
           include: DOCUMENT_REQUEST_INTERNAL_INCLUDE,
         });
 
@@ -1350,11 +1376,34 @@ export async function updateRequestItem({ actor, requestId, itemId, payload, ipA
         if (!targetItem) {
           throw new AppError(404, 'REQUEST_ITEM_NOT_FOUND', 'Document requirement item was not found');
         }
-        if (targetItem.status !== 'REQUESTED') {
+        if (targetItem.status === 'ACCEPTED') {
           throw new AppError(
             409,
             'REQUEST_ITEM_LOCKED',
-            'Only requirements in REQUESTED status can be edited'
+            'Accepted requirements are final and cannot be edited'
+          );
+        }
+
+        const linkedDoc =
+          tx.document && typeof tx.document.findFirst === 'function'
+            ? await tx.document.findFirst({
+                where: { requestItemId: targetItem.id },
+                select: { id: true },
+              })
+            : null;
+        const hasUploadOrReviewHistory = Boolean(linkedDoc || targetItem.status !== 'REQUESTED');
+        const modifyingProtectedSpecs =
+          payload.title !== undefined ||
+          payload.description !== undefined ||
+          payload.isMandatory !== undefined ||
+          payload.acceptedFormats !== undefined ||
+          payload.maxFileSizeMb !== undefined;
+
+        if (hasUploadOrReviewHistory && modifyingProtectedSpecs) {
+          throw new AppError(
+            409,
+            'REQUEST_ITEM_LOCKED',
+            'Requirements with uploaded documents or review activity cannot alter title, description, formats, file size, or mandatory classification (only dueDate may be adjusted)'
           );
         }
 
@@ -1407,10 +1456,16 @@ export async function updateRequestItem({ actor, requestId, itemId, payload, ipA
           data: itemUpdateData,
         });
 
+        const refreshedItems = await tx.requestItem.findMany({
+          where: { documentRequestId: existing.id },
+          ...(tx.document ? { include: { documents: { select: { id: true, currentVersionNumber: true } } } } : {}),
+        });
+        const { nextStatus: syncedStatus } = deriveSynchronizedDocumentRequestStatus(refreshedItems, existing);
+
         const nextUpdatedAt = advanceMonotonicUpdatedAt(existing.updatedAt);
         const saved = await tx.documentRequest.update({
           where: { id: existing.id },
-          data: { updatedAt: nextUpdatedAt },
+          data: { status: syncedStatus, updatedAt: nextUpdatedAt },
           include: DOCUMENT_REQUEST_INTERNAL_INCLUDE,
         });
 
@@ -1494,11 +1549,18 @@ export async function removeRequestItem({ actor, requestId, itemId, expectedUpda
         if (!targetItem) {
           throw new AppError(404, 'REQUEST_ITEM_NOT_FOUND', 'Document requirement item was not found');
         }
-        if (targetItem.status !== 'REQUESTED') {
+        const linkedDocForRemove =
+          tx.document && typeof tx.document.findFirst === 'function'
+            ? await tx.document.findFirst({
+                where: { requestItemId: targetItem.id },
+                select: { id: true },
+              })
+            : null;
+        if (targetItem.status !== 'REQUESTED' || linkedDocForRemove) {
           throw new AppError(
             409,
             'REQUEST_ITEM_LOCKED',
-            'Only requirements in REQUESTED status can be removed'
+            'Requirements with uploaded documents or review activity cannot be removed'
           );
         }
         if (existingItems.length <= 1) {
@@ -1522,10 +1584,15 @@ export async function removeRequestItem({ actor, requestId, itemId, expectedUpda
         await tx.requestItem.delete({ where: { id: targetItem.id } });
         await normalizeRequestItemOrders(tx, existing.id);
 
+        const remainingItems = await tx.requestItem.findMany({
+          where: { documentRequestId: existing.id },
+          ...(tx.document ? { include: { documents: { select: { id: true, currentVersionNumber: true } } } } : {}),
+        });
+        const { nextStatus: nextStatusAfterRemove } = deriveSynchronizedDocumentRequestStatus(remainingItems, existing);
         const nextUpdatedAt = advanceMonotonicUpdatedAt(existing.updatedAt);
         const saved = await tx.documentRequest.update({
           where: { id: existing.id },
-          data: { updatedAt: nextUpdatedAt },
+          data: { status: nextStatusAfterRemove, updatedAt: nextUpdatedAt },
           include: DOCUMENT_REQUEST_INTERNAL_INCLUDE,
         });
 
@@ -1724,8 +1791,8 @@ export async function cancelDocumentRequest({ actor, requestId, payload, ipAddre
         if (existing.status === 'CANCELLED') {
           throw new AppError(409, 'DOCUMENT_REQUEST_CANCELLED', 'Document request is already cancelled');
         }
-        if (existing.status !== 'OPEN') {
-          throw new AppError(409, 'REQUEST_NOT_OPEN', 'Only OPEN document requests can be cancelled');
+        if (!NON_TERMINAL_DOCUMENT_REQUEST_STATUSES.includes(existing.status)) {
+          throw new AppError(409, 'DOCUMENT_REQUEST_COMPLETED', 'Completed document requests cannot be cancelled');
         }
 
         let isExceptionalAdminCancel = false;
@@ -1737,6 +1804,7 @@ export async function cancelDocumentRequest({ actor, requestId, payload, ipAddre
             client: lockedClient,
             filing: lockedFiling,
             actorStaffProfileId,
+            allowedRequestStatuses: NON_TERMINAL_DOCUMENT_REQUEST_STATUSES,
           });
         } else if (actor.role === 'ADMIN') {
           const hydratedAssignments = assignments.map((a) => {
@@ -2000,9 +2068,139 @@ export async function getDocumentRequestHistory({ actor, requestId }) {
     (row) => row.entityId === pre.id || row.metadata?.documentRequestId === pre.id
   );
 
-  return {
-    documentRequestId: pre.id,
-    status: pre.status,
-    history: matching.map(formatDocumentRequestHistoryEntry),
-  };
+    return {
+      documentRequestId: pre.id,
+      status: pre.status,
+      history: matching.map(formatDocumentRequestHistoryEntry),
+    };
+  }
+
+export async function completeDocumentRequest({
+  actor,
+  requestId,
+  payload,
+  ipAddress = null,
+  userAgent = null,
+}) {
+  if (actor.role !== 'STAFF') {
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Only the responsible assigned staff member can complete document collections'
+    );
+  }
+
+  const pre = await prisma.documentRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, clientId: true, filingId: true, assignedStaffId: true },
+  });
+  if (!pre) {
+    throw new AppError(403, 'FORBIDDEN', 'You do not have permission to access this document request');
+  }
+  await assertClientAccess({ clientId: pre.clientId, actor, allowInactiveClient: false });
+
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const lockedClient = await lockClientRow(tx, pre.clientId, { forbiddenOnMissing: true });
+        const lockedUsers = await lockUsersOrdered(tx, [actor.id]);
+        const actorSpPre = await tx.staffProfile.findUnique({ where: { userId: actor.id }, select: { id: true } });
+        const lockedStaffProfiles = await lockStaffProfilesOrdered(
+          tx,
+          [actorSpPre?.id, pre.assignedStaffId].filter(Boolean)
+        );
+        const assignments = await lockClientAssignmentsForClient(tx, lockedClient.id);
+        const { staffProfile: actorStaffProfile } = await verifyActiveStaffActorInTx(tx, {
+          actorId: actor.id,
+          clientId: lockedClient.id,
+          assignments,
+          lockedStaffProfiles,
+          lockedUsers,
+        });
+
+        const lockedFiling = pre.filingId ? await lockFilingRowExclusive(tx, pre.filingId) : null;
+        const existing = await lockDocumentRequestRow(tx, requestId, { forbiddenOnMissing: true });
+        const existingItems = await lockRequestItemsForParent(tx, existing.id);
+
+        assertOptimisticTimestamp(existing, payload.expectedUpdatedAt);
+        assertStaffRequestMutateEligible({
+          existing,
+          client: lockedClient,
+          filing: lockedFiling,
+          actorStaffProfileId: actorStaffProfile.id,
+          allowedRequestStatuses: NON_TERMINAL_DOCUMENT_REQUEST_STATUSES,
+          allowedFilingStates: STAFF_CREATABLE_FILING_STATES,
+        });
+
+        const existingDocs = await tx.document.findMany({
+          where: { requestItemId: { in: existingItems.map((i) => i.id) } },
+          select: { id: true, requestItemId: true, currentVersionNumber: true },
+        });
+        const docsByItemId = new Map(existingDocs.map((d) => [d.requestItemId, d]));
+        const hydratedItems = existingItems.map((item) => {
+          const doc = docsByItemId.get(item.id);
+          return { ...item, documents: doc ? [doc] : [] };
+        });
+
+        const { waivedItems, waiverReason } = validateExplicitCollectionCompletion({
+          request: existing,
+          items: hydratedItems,
+          payload,
+        });
+
+        const now = new Date();
+        const nextUpdatedAt = advanceMonotonicUpdatedAt(existing.updatedAt);
+        const waiverDetails = {
+          completionMode: 'EXPLICIT_STAFF',
+          waivedItems,
+          note: payload.notes || waiverReason || null,
+          completedById: actor.id,
+          completedAt: now.toISOString(),
+        };
+
+        const saved = await tx.documentRequest.update({
+          where: { id: existing.id },
+          data: {
+            status: 'COMPLETED',
+            completedAt: now,
+            completedById: actor.id,
+            waiverDetails,
+            updatedAt: nextUpdatedAt,
+          },
+          include: DOCUMENT_REQUEST_INTERNAL_INCLUDE,
+        });
+
+        await recordAuditEvent({
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: 'DOCUMENT_REQUEST_COMPLETED',
+          entityType: 'DocumentRequest',
+          entityId: saved.id,
+          clientId: saved.clientId,
+          ipAddress,
+          userAgent,
+          metadata: {
+            documentRequestId: saved.id,
+            fromStatus: existing.status,
+            toStatus: 'COMPLETED',
+            completionMode: 'EXPLICIT_STAFF',
+            waivedItems,
+            waiverReason: waiverReason || null,
+            notes: payload.notes || null,
+            completedAt: now.toISOString(),
+          },
+          tx,
+        });
+
+        return formatDocumentRequestForActor(saved, {
+          actorRole: actor.role,
+          actorStaffProfileId: actorStaffProfile.id,
+          todayUtc: getTodayUtcMidnight(),
+        });
+      },
+      { isolationLevel: 'Serializable' }
+    );
+  } catch (error) {
+    handleDocumentRequestMutationErrors(error);
+  }
 }

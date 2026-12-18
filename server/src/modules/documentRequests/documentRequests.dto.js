@@ -1,4 +1,6 @@
 import { getTodayUtcMidnight } from '../filings/filings.period.js';
+import { computeCollectionProgress } from './documentRequests.status.js';
+import { formatDocumentForActor } from '../documents/documents.dto.js';
 
 export const NON_TERMINAL_DOCUMENT_REQUEST_STATUSES = ['OPEN', 'PARTIALLY_SUBMITTED', 'UNDER_REVIEW'];
 export const TERMINAL_DOCUMENT_REQUEST_STATUSES = ['COMPLETED', 'CANCELLED'];
@@ -23,10 +25,16 @@ export const DOCUMENT_REQUEST_HISTORY_AUDIT_ACTIONS = [
   'DOCUMENT_REQUEST_UPDATED',
   'DOCUMENT_REQUEST_CANCELLED',
   'DOCUMENT_REQUEST_REASSIGNED',
+  'DOCUMENT_REQUEST_COMPLETED',
   'REQUEST_ITEM_ADDED',
   'REQUEST_ITEM_UPDATED',
   'REQUEST_ITEM_REMOVED',
   'REQUEST_ITEMS_REORDERED',
+  'DOCUMENT_UPLOADED',
+  'DOCUMENT_RESUBMITTED',
+  'DOCUMENT_UNDER_REVIEW',
+  'DOCUMENT_ACCEPTED',
+  'DOCUMENT_REJECTED',
 ];
 
 export const DOCUMENT_REQUEST_INTERNAL_INCLUDE = {
@@ -107,6 +115,14 @@ export const DOCUMENT_REQUEST_INTERNAL_INCLUDE = {
       role: true,
     },
   },
+  completedBy: {
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      role: true,
+    },
+  },
   items: {
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     include: {
@@ -115,6 +131,29 @@ export const DOCUMENT_REQUEST_INTERNAL_INCLUDE = {
           id: true,
           templateId: true,
           title: true,
+        },
+      },
+      documents: {
+        include: {
+          createdBy: {
+            select: { id: true, fullName: true, email: true, role: true },
+          },
+          versions: {
+            orderBy: [{ versionNumber: 'desc' }],
+            include: {
+              uploadedBy: {
+                select: { id: true, fullName: true, email: true, role: true },
+              },
+              reviews: {
+                orderBy: [{ reviewedAt: 'desc' }, { id: 'desc' }],
+                include: {
+                  reviewer: {
+                    select: { id: true, fullName: true, email: true, role: true },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -164,7 +203,7 @@ export function resolveRequestResponsibilityState(req) {
 }
 
 export function computeExceptionalCancelInfo(req, responsibilityState = resolveRequestResponsibilityState(req)) {
-  if (req.status !== 'OPEN') {
+  if (!NON_TERMINAL_DOCUMENT_REQUEST_STATUSES.includes(req.status)) {
     return { eligible: false, reasons: [] };
   }
 
@@ -193,13 +232,15 @@ export function computeExceptionalCancelInfo(req, responsibilityState = resolveR
 
 export function computeDocumentRequestPermissions(
   req,
-  { actorRole, actorStaffProfileId = null }
+  { actorRole, actorStaffProfileId = null, collectionProgress = null }
 ) {
   const responsibilityState = resolveRequestResponsibilityState(req);
   const exceptional = computeExceptionalCancelInfo(req, responsibilityState);
-  const isOpen = req.status === 'OPEN';
+  const isNonTerminal = NON_TERMINAL_DOCUMENT_REQUEST_STATUSES.includes(req.status);
+  const isPreReviewEditState = req.status === 'OPEN' || req.status === 'PARTIALLY_SUBMITTED';
   const clientStatus = req.client?.status;
   const filingStatus = req.filing?.status || null;
+  const progress = collectionProgress || computeCollectionProgress(req.items || [], req);
 
   let parentBlockedState = null;
   if (clientStatus === 'INACTIVE') {
@@ -219,9 +260,9 @@ export function computeDocumentRequestPermissions(
   if (actorRole === 'ADMIN') {
     const isGeneral = !req.filingId;
     const isClientActive = clientStatus !== 'INACTIVE';
-    const canReassign = Boolean(isOpen && isGeneral && isClientActive && responsibilityState.hasAnyEligibleClientStaff);
+    const canReassign = Boolean(isNonTerminal && isGeneral && isClientActive && responsibilityState.hasAnyEligibleClientStaff);
     const canSyncToFilingAssignee = Boolean(
-      isOpen &&
+      isNonTerminal &&
         !isGeneral &&
         isClientActive &&
         req.filing?.assignedStaffId &&
@@ -232,10 +273,13 @@ export function computeDocumentRequestPermissions(
     return {
       canEditMetadata: false,
       canManageItems: false,
+      canUploadOffline: false,
+      canVerifyDocuments: false,
+      canCompleteCollection: false,
       canCancel: exceptional.eligible,
       canReassign,
       canSyncToFilingAssignee,
-      reassignGuidance: !isOpen
+      reassignGuidance: !isNonTerminal
         ? 'REQUEST_TERMINAL'
         : req.filingId
           ? 'REASSIGN_PARENT_FILING'
@@ -248,7 +292,7 @@ export function computeDocumentRequestPermissions(
       exceptionalCancelReasons: exceptional.reasons,
       parentBlockedState,
       readOnlyReason:
-        'Administrators monitor firm-wide requests and reassign responsibility without performing routine request edits or verifications.',
+        'Administrators monitor firm-wide requests and reassign responsibility without performing routine uploads, verifications, or edits.',
     };
   }
 
@@ -263,11 +307,19 @@ export function computeDocumentRequestPermissions(
       (!req.filingId ||
         (STAFF_EDITABLE_FILING_STATES.has(filingStatus) &&
           req.filing?.assignedStaffId === actorStaffProfileId));
+    const parentAllowsDocumentOps =
+      clientStatus !== 'INACTIVE' &&
+      (!req.filingId ||
+        (STAFF_CREATABLE_FILING_STATES.has(filingStatus) &&
+          req.filing?.assignedStaffId === actorStaffProfileId));
 
-    const canMutate = Boolean(isOpen && isResponsible && parentAllowsStaffEdit);
+    const canMutatePreReview = Boolean(isPreReviewEditState && isResponsible && parentAllowsStaffEdit);
+    const canCancel = Boolean(isNonTerminal && isResponsible && parentAllowsStaffEdit);
+    const canDocumentOps = Boolean(isNonTerminal && isResponsible && parentAllowsDocumentOps);
+
     let readOnlyReason = null;
-    if (!isOpen) {
-      readOnlyReason = `This request is ${req.status.toLowerCase()} and can no longer be edited.`;
+    if (!isNonTerminal) {
+      readOnlyReason = `This request is ${req.status.toLowerCase()} and can no longer be modified.`;
     } else if (clientStatus === 'INACTIVE') {
       readOnlyReason = 'Client profile is inactive.';
     } else if (req.filingId && filingStatus && !STAFF_EDITABLE_FILING_STATES.has(filingStatus)) {
@@ -275,14 +327,20 @@ export function computeDocumentRequestPermissions(
     } else if (req.filingId && !req.filing?.assignedStaffId) {
       readOnlyReason = 'Parent filing currently has no assigned staff member.';
     } else if (!isResponsible) {
-      readOnlyReason = 'Only the currently assigned responsible staff member can modify this request.';
+      readOnlyReason = 'Only the currently assigned responsible staff member can verify or manage this request.';
+    } else if (filingStatus === 'ON_HOLD') {
+      readOnlyReason = 'Parent filing is ON HOLD; uploads, reviews, and completion are paused.';
     }
 
     return {
-      canEditMetadata: canMutate,
-      canManageItems: canMutate,
-      canCancel: canMutate,
+      canEditMetadata: canMutatePreReview,
+      canManageItems: canMutatePreReview,
+      canUploadOffline: canDocumentOps,
+      canVerifyDocuments: canDocumentOps,
+      canCompleteCollection: Boolean(canDocumentOps && progress.canExplicitlyComplete),
+      canCancel,
       canReassign: false,
+      canSyncToFilingAssignee: false,
       reassignGuidance: null,
       exceptionalAdminCancelEligible: false,
       exceptionalCancelReasons: [],
@@ -345,12 +403,41 @@ export function computeItemsSummary(items = [], requestStatus, requestDueDate, t
   return summary;
 }
 
-export function formatRequestItemForActor(item, actorRole, requestDueDate = null, requestStatus = 'OPEN', todayUtc = getTodayUtcMidnight()) {
+export function formatRequestItemForActor(
+  item,
+  actorRole,
+  requestDueDate = null,
+  requestStatus = 'OPEN',
+  todayUtc = getTodayUtcMidnight(),
+  permissions = null
+) {
   const effectiveDue = item.dueDate || requestDueDate || null;
   const isNonTerminal = NON_TERMINAL_DOCUMENT_REQUEST_STATUSES.includes(requestStatus);
   const isOverdue = Boolean(
     isNonTerminal && item.status !== 'ACCEPTED' && effectiveDue && new Date(effectiveDue).getTime() < todayUtc.getTime()
   );
+
+  const rawDoc = Array.isArray(item.documents) ? item.documents[0] || null : null;
+  const formattedDocument = rawDoc
+    ? formatDocumentForActor(
+        {
+          ...rawDoc,
+          requestItem: {
+            id: item.id,
+            documentRequestId: item.documentRequestId,
+            title: item.title,
+            isMandatory: item.isMandatory,
+            status: item.status,
+            latestRejectionReason: item.latestRejectionReason,
+          },
+        },
+        { actorRole }
+      )
+    : null;
+  const hasDocuments = Boolean(formattedDocument && (formattedDocument.versionsCount || 0) > 0);
+  const isUploadableStatus = item.status === 'REQUESTED' || item.status === 'CORRECTION_REQUIRED';
+  const isReviewableStatus =
+    item.status === 'SUBMITTED' || item.status === 'RESUBMITTED' || item.status === 'UNDER_REVIEW';
 
   const base = {
     id: item.id,
@@ -366,6 +453,11 @@ export function formatRequestItemForActor(item, actorRole, requestDueDate = null
     sortOrder: item.sortOrder,
     status: item.status,
     latestRejectionReason: item.latestRejectionReason || null,
+    hasDocuments,
+    document: formattedDocument,
+    currentVersion: formattedDocument?.currentVersion || null,
+    versionsCount: formattedDocument?.versionsCount || 0,
+    canClientUpload: Boolean(actorRole === 'CLIENT' && isNonTerminal && isUploadableStatus),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };
@@ -373,6 +465,9 @@ export function formatRequestItemForActor(item, actorRole, requestDueDate = null
   if (actorRole === 'CLIENT') {
     return base;
   }
+
+  const canManageItems = Boolean(permissions?.canManageItems);
+  const canDocumentOps = Boolean(permissions?.canVerifyDocuments);
 
   return {
     ...base,
@@ -386,16 +481,71 @@ export function formatRequestItemForActor(item, actorRole, requestDueDate = null
       : null,
     acceptedAt: item.acceptedAt || null,
     acceptedById: item.acceptedById || null,
+    canEditSpecs: Boolean(canManageItems && item.status === 'REQUESTED' && !hasDocuments),
+    canEditDueDate: Boolean(canManageItems && item.status !== 'ACCEPTED'),
+    canRemove: Boolean(canManageItems && item.status === 'REQUESTED' && !hasDocuments),
+    canStaffUploadOffline: Boolean(canDocumentOps && isUploadableStatus),
+    canStaffReview: Boolean(canDocumentOps && isReviewableStatus),
+  };
+}
+
+function formatClosureSummaryForActor(req, actorRole) {
+  if (req.status !== 'COMPLETED' || !req.waiverDetails) {
+    return null;
+  }
+  const details = typeof req.waiverDetails === 'object' ? req.waiverDetails : {};
+  const waivedItems = Array.isArray(details.waivedItems)
+    ? details.waivedItems.map((w) => ({
+        requestItemId: w.requestItemId,
+        title: w.title,
+        statusAtWaiver: w.statusAtWaiver,
+        ...(actorRole === 'CLIENT' ? {} : { reason: w.reason || null }),
+      }))
+    : [];
+
+  const base = {
+    completionMode: details.completionMode || 'AUTO',
+    completedAt: req.completedAt || details.completedAt || null,
+    waivedCount: waivedItems.length,
+    waivedItems,
+  };
+
+  if (actorRole === 'CLIENT') {
+    return {
+      ...base,
+      closedByLabel: details.completionMode === 'AUTO' ? 'All Requirements Accepted' : 'Firm Compliance Team',
+    };
+  }
+
+  return {
+    ...base,
+    note: details.note || null,
+    completedById: req.completedById || details.completedById || null,
+    completedBy: req.completedBy
+      ? {
+          id: req.completedBy.id,
+          fullName: req.completedBy.fullName,
+          email: req.completedBy.email,
+          role: req.completedBy.role,
+        }
+      : null,
   };
 }
 
 export function formatDocumentRequestForActor(req, { actorRole, actorStaffProfileId = null, todayUtc = getTodayUtcMidnight() }) {
   const items = Array.isArray(req.items) ? req.items : [];
   const itemsSummary = computeItemsSummary(items, req.status, req.dueDate, todayUtc);
+  const collectionProgress = computeCollectionProgress(items, req);
   const isNonTerminal = NON_TERMINAL_DOCUMENT_REQUEST_STATUSES.includes(req.status);
   const isOverdue = Boolean(
     isNonTerminal && req.dueDate && new Date(req.dueDate).getTime() < todayUtc.getTime()
   );
+
+  const permissions =
+    actorRole === 'CLIENT'
+      ? undefined
+      : computeDocumentRequestPermissions(req, { actorRole, actorStaffProfileId, collectionProgress });
+  const closureSummary = formatClosureSummaryForActor(req, actorRole);
 
   const base = {
     id: req.id,
@@ -408,6 +558,8 @@ export function formatDocumentRequestForActor(req, { actorRole, actorStaffProfil
     isOverdue,
     status: req.status,
     cancelledAt: req.cancelledAt || null,
+    completedAt: req.completedAt || null,
+    closureSummary,
     createdAt: req.createdAt,
     updatedAt: req.updatedAt,
     client: req.client
@@ -430,7 +582,10 @@ export function formatDocumentRequestForActor(req, { actorRole, actorStaffProfil
         }
       : null,
     itemsSummary,
-    items: items.map((item) => formatRequestItemForActor(item, actorRole, req.dueDate, req.status, todayUtc)),
+    collectionProgress,
+    items: items.map((item) =>
+      formatRequestItemForActor(item, actorRole, req.dueDate, req.status, todayUtc, permissions)
+    ),
   };
 
   if (actorRole === 'CLIENT') {
@@ -438,7 +593,6 @@ export function formatDocumentRequestForActor(req, { actorRole, actorStaffProfil
   }
 
   const responsibilityState = resolveRequestResponsibilityState(req);
-  const permissions = computeDocumentRequestPermissions(req, { actorRole, actorStaffProfileId });
 
   return {
     ...base,
@@ -462,6 +616,15 @@ export function formatDocumentRequestForActor(req, { actorRole, actorStaffProfil
           fullName: req.createdBy.fullName,
           email: req.createdBy.email,
           role: req.createdBy.role,
+        }
+      : null,
+    completedById: req.completedById || null,
+    completedBy: req.completedBy
+      ? {
+          id: req.completedBy.id,
+          fullName: req.completedBy.fullName,
+          email: req.completedBy.email,
+          role: req.completedBy.role,
         }
       : null,
     needsAssignmentRecovery: responsibilityState.needsAssignmentRecovery,
@@ -500,6 +663,27 @@ export function formatDocumentRequestHistoryEntry(audit) {
       break;
     case 'REQUEST_ITEMS_REORDERED':
       summary = 'Reordered document requirements';
+      break;
+    case 'DOCUMENT_REQUEST_COMPLETED':
+      summary =
+        details.completionMode === 'AUTO'
+          ? 'Collection auto-completed (all requirements accepted)'
+          : `Completed document collection${Array.isArray(details.waivedItems) && details.waivedItems.length > 0 ? ` (${details.waivedItems.length} optional waived)` : ''}`;
+      break;
+    case 'DOCUMENT_UPLOADED':
+      summary = `Uploaded "${details.originalFileName || 'document'}" (v${details.versionNumber || 1})`;
+      break;
+    case 'DOCUMENT_RESUBMITTED':
+      summary = `Resubmitted corrected "${details.originalFileName || 'document'}" (v${details.versionNumber || 2})`;
+      break;
+    case 'DOCUMENT_UNDER_REVIEW':
+      summary = `Started review of v${details.versionNumber || 1}`;
+      break;
+    case 'DOCUMENT_ACCEPTED':
+      summary = `Accepted document submission (v${details.versionNumber || 1})`;
+      break;
+    case 'DOCUMENT_REJECTED':
+      summary = `Requested corrections for v${details.versionNumber || 1}`;
       break;
     default:
       break;

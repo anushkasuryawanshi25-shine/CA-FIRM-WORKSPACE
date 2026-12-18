@@ -3,6 +3,7 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import {
   addRequestItem,
   cancelDocumentRequest,
+  completeDocumentRequest,
   createDocumentRequest,
   getDocumentRequestById,
   getDocumentRequestHistory,
@@ -141,6 +142,17 @@ export async function cancelDocumentRequestHandler(req, res) {
 
 export async function reassignDocumentRequestHandler(req, res) {
   const documentRequest = await reassignDocumentRequest({
+    actor: req.user,
+    requestId: req.params.id,
+    payload: req.body,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent') || null,
+  });
+  return sendSuccess(res, { documentRequest }, 200);
+}
+
+export async function completeDocumentRequestHandler(req, res) {
+  const documentRequest = await completeDocumentRequest({
     actor: req.user,
     requestId: req.params.id,
     payload: req.body,

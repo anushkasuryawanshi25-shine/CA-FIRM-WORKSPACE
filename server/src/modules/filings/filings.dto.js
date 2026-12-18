@@ -113,7 +113,7 @@ export function formatHistoryEntryForActor(entry, actorRole) {
 export function formatFilingForActor(
   row,
   actorRole = 'ADMIN',
-  { history = undefined, availableTransitions = undefined } = {}
+  { history = undefined, availableTransitions = undefined, documentCollectionSummary = undefined } = {}
 ) {
   if (actorRole === 'CLIENT') {
     const out = {
@@ -148,6 +148,19 @@ export function formatFilingForActor(
 
     if (Array.isArray(history)) {
       out.statusHistory = history.map((entry) => formatHistoryEntryForActor(entry, 'CLIENT'));
+    }
+    if (documentCollectionSummary) {
+      out.documentCollectionSummary = {
+        linkedRequestsCount: documentCollectionSummary.linkedRequestsCount,
+        activeRequestsCount: documentCollectionSummary.activeRequestsCount,
+        completedRequestsCount: documentCollectionSummary.completedRequestsCount,
+        totalRequirements: documentCollectionSummary.totalRequirements,
+        mandatoryRequirements: documentCollectionSummary.mandatoryRequirements,
+        mandatoryAccepted: documentCollectionSummary.mandatoryAccepted,
+        mandatoryOutstanding: documentCollectionSummary.mandatoryOutstanding,
+        pendingVerification: documentCollectionSummary.pendingVerification,
+        correctionRequired: documentCollectionSummary.correctionRequired,
+      };
     }
     return out;
   }
@@ -241,6 +254,9 @@ export function formatFilingForActor(
   }
   if (Array.isArray(availableTransitions)) {
     out.availableTransitions = availableTransitions;
+  }
+  if (documentCollectionSummary) {
+    out.documentCollectionSummary = documentCollectionSummary;
   }
   return out;
 }

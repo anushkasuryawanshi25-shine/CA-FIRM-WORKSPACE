@@ -54,6 +54,9 @@ export function ClientPortalDocumentRequestsPage() {
   const requestsQuery = useQuery({
     queryKey: listQueryKey,
     queryFn: ({ signal }) => fetchDocumentRequestsRequest(queryParams, { signal }),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
     placeholderData: (prev, prevQuery) =>
       prevQuery?.queryKey?.[2] === actorScope ? prev : undefined,
   });
@@ -77,7 +80,7 @@ export function ClientPortalDocumentRequestsPage() {
       <div className="flex items-center gap-2 rounded-md border border-indigo-100 bg-indigo-50/70 px-4 py-2.5 text-xs text-slate-700">
         <Info className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <span>
-          Online document uploads and correction resubmissions will be enabled in the next release. Use this view to prepare requested records.
+          Select any active document request below to upload requested files, check review status, or submit requested corrections.
         </span>
       </div>
 

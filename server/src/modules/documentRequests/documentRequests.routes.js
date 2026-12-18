@@ -7,6 +7,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import {
   addRequestItemSchema,
   cancelDocumentRequestSchema,
+  completeDocumentRequestSchema,
   createDocumentRequestSchema,
   deleteRequestItemSchema,
   documentRequestIdParamSchema,
@@ -21,6 +22,7 @@ import {
 import {
   addRequestItemHandler,
   cancelDocumentRequestHandler,
+  completeDocumentRequestHandler,
   createDocumentRequestHandler,
   getClientDocumentRequestsHandler,
   getDocumentRequestByIdHandler,
@@ -98,6 +100,14 @@ router.delete(
   csrfProtection,
   validate(deleteRequestItemSchema),
   asyncHandler(removeRequestItemHandler)
+);
+
+router.post(
+  '/:id/complete',
+  requireRole('STAFF'),
+  csrfProtection,
+  validate(completeDocumentRequestSchema),
+  asyncHandler(completeDocumentRequestHandler)
 );
 
 router.post(

@@ -292,6 +292,9 @@ function buildPhase3BBatch3Store(seedData) {
         return entry;
       },
     },
+    documentRequest: {
+      findMany: async () => [],
+    },
     $transaction: async (cb) => {
       // Snapshot state so thrown errors roll back in-memory mutations faithfully
       const snapFilings = new Map([...filings.entries()].map(([k, v]) => [k, { ...v }]));

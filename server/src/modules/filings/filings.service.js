@@ -5,6 +5,7 @@ import { assertClientAccess } from '../clients/clients.access.js';
 import { computeEffectiveEligibility } from '../clientServices/clientServices.service.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { syncOpenFilingDocumentRequestsOwnership } from '../documentRequests/documentRequests.service.js';
+import { computeFilingDocumentAdvisory } from '../documents/documents.service.js';
 import {
   FILING_HISTORY_INTERNAL_INCLUDE,
   FILING_INTERNAL_INCLUDE,
@@ -1176,16 +1177,20 @@ export async function getFilingById({ filingId, actor }) {
     allowInactiveClient: actor.role === 'ADMIN',
   });
 
-  const availableTransitions = await loadAvailableTransitionsForFiling(prisma, {
-    filing,
-    actorRole: actor.role,
-    actorStaffProfileId: access.assignment?.staffProfile?.id || null,
-    actorHasActiveAssignment: Boolean(access.assignment),
-  });
+  const [availableTransitions, documentCollectionSummary] = await Promise.all([
+    loadAvailableTransitionsForFiling(prisma, {
+      filing,
+      actorRole: actor.role,
+      actorStaffProfileId: access.assignment?.staffProfile?.id || null,
+      actorHasActiveAssignment: Boolean(access.assignment),
+    }),
+    computeFilingDocumentAdvisory(prisma, filing.id),
+  ]);
 
   return formatFilingForActor(filing, actor.role, {
     history: filing.statusHistory || [],
     availableTransitions,
+    documentCollectionSummary: documentCollectionSummary || undefined,
   });
 }
 
@@ -1782,6 +1787,26 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
           reopenCheck,
         });
 
+        let documentAdvisorySnapshot = null;
+        if (existing.status === 'AWAITING_DOCUMENTS' && payload.toStatus === 'READY_FOR_PREPARATION') {
+          documentAdvisorySnapshot = await computeFilingDocumentAdvisory(tx, existing.id);
+          if (documentAdvisorySnapshot?.hasOutstandingDocuments) {
+            prepared.historyMetadata = {
+              ...(prepared.historyMetadata || {}),
+              outstandingDocumentsAdvisory: {
+                mandatoryOutstanding: documentAdvisorySnapshot.mandatoryOutstanding,
+                pendingVerification: documentAdvisorySnapshot.pendingVerification,
+                correctionRequired: documentAdvisorySnapshot.correctionRequired,
+                warnings: documentAdvisorySnapshot.warnings,
+              },
+            };
+            prepared.auditMetadata = {
+              ...(prepared.auditMetadata || {}),
+              outstandingDocumentsAdvisory: prepared.historyMetadata.outstandingDocumentsAdvisory,
+            };
+          }
+        }
+
         const nowMs = Date.now();
         const nextUpdatedAt = new Date(nowMs <= currentUpdatedAtMs ? currentUpdatedAtMs + 1 : nowMs);
 
@@ -1859,7 +1884,9 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
                 : lockedReviewerUser,
         });
 
-        return { saved, historyEntry, fullHistory, availableTransitions };
+        const finalDocSummary = await computeFilingDocumentAdvisory(tx, saved.id);
+
+        return { saved, historyEntry, fullHistory, availableTransitions, documentCollectionSummary: finalDocSummary };
       },
       { isolationLevel: 'Serializable' }
     );
@@ -1868,6 +1895,7 @@ export async function transitionFiling({ filingId, actor, payload, ipAddress, us
       filing: formatFilingForActor(result.saved, actor.role, {
         history: result.fullHistory,
         availableTransitions: result.availableTransitions,
+        documentCollectionSummary: result.documentCollectionSummary || undefined,
       }),
       historyEntry: formatHistoryEntryForActor(result.historyEntry, actor.role),
     };

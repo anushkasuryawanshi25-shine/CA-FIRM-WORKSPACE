@@ -192,6 +192,7 @@ model User {
   recordedAcknowledgements  FilingAcknowledgement[] @relation("AcknowledgementRecordedBy")
   verifiedAcknowledgements  FilingAcknowledgement[] @relation("AcknowledgementVerifiedBy")
   createdDocumentRequests   DocumentRequest[]       @relation("DocRequestCreatedBy")
+  completedDocumentRequests DocumentRequest[]       @relation("DocRequestCompletedBy")
   acceptedRequestItems      RequestItem[]           @relation("RequestItemAcceptedBy")
   createdDocuments          Document[]              @relation("DocumentCreatedBy")
   uploadedDocumentVersions  DocumentVersion[]       @relation("DocVersionUploadedBy")
@@ -585,6 +586,9 @@ model DocumentRequest {
   dueDate             DateTime?
   status              DocumentRequestStatus @default(OPEN)
   cancelledAt         DateTime?
+  completedAt         DateTime?
+  completedById       String?               @db.Char(36)
+  waiverDetails       Json?
   createdById         String                @db.Char(36)
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
@@ -594,6 +598,7 @@ model DocumentRequest {
   assignedStaff     StaffProfile?      @relation("DocRequestAssignedStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
   checklistTemplate ChecklistTemplate? @relation(fields: [checklistTemplateId], references: [id], onDelete: SetNull)
   createdBy         User               @relation("DocRequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  completedBy       User?              @relation("DocRequestCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
   items             RequestItem[]
   comments          Comment[]
 
@@ -652,8 +657,8 @@ model Document {
   versions         DocumentVersion[]
   acknowledgements FilingAcknowledgement[]
 
+  @@unique([requestItemId])
   @@index([clientId, filingId])
-  @@index([requestItemId])
   @@map("documents")
 }
 
@@ -700,6 +705,7 @@ model DocumentReview {
   reviewer        User            @relation("DocReviewReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
 
   @@index([requestItemId, reviewedAt])
+  @@index([documentVersionId, reviewedAt])
   @@map("document_reviews")
 }
 

@@ -103,3 +103,33 @@ export const recoveryIpRateLimiter = rateLimit({
     'Too many account recovery or activation requests. Please try again later.'
   ),
 });
+
+export function createDocumentRateLimiter({
+  windowMs = 15 * 60 * 1000,
+  max = 60,
+  code = 'UPLOAD_RATE_LIMIT_EXCEEDED',
+  message = 'Too many document requests. Please wait a few minutes and try again.',
+} = {}) {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => `${req.user?.id || 'anon'}:${req.ip || 'unknown'}`,
+    handler: buildLimitHandler(code, message),
+  });
+}
+
+export const documentUploadRateLimiter = createDocumentRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 500 : 60,
+  code: 'UPLOAD_RATE_LIMIT_EXCEEDED',
+  message: 'Too many document upload attempts. Please wait a few minutes and try again.',
+});
+
+export const documentDownloadRateLimiter = createDocumentRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 500 : 180,
+  code: 'DOWNLOAD_RATE_LIMIT_EXCEEDED',
+  message: 'Too many document download requests. Please wait a few minutes and try again.',
+});

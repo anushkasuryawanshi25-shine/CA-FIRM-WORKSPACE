@@ -64,6 +64,13 @@ async function performSingleFlightRefresh() {
 }
 
 apiClient.interceptors.request.use(async (config) => {
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+    if (typeof config.headers.delete === 'function') {
+      config.headers.delete('Content-Type');
+    } else {
+      delete config.headers['Content-Type'];
+    }
+  }
   const method = (config.method || 'get').toLowerCase();
   if (['post', 'put', 'patch', 'delete'].includes(method)) {
     let csrfToken = getCookie('ca_csrf_token');
@@ -110,10 +117,19 @@ apiClient.interceptors.response.use(
       status !== 401 ||
       NO_REFRESH_PATHS.some((path) => url.includes(path));
 
+    const isMultipartFormData =
+      typeof FormData !== 'undefined' && originalRequest?.data instanceof FormData;
+
     if (!shouldSkipRefresh) {
       originalRequest._retry = true;
       try {
         await performSingleFlightRefresh();
+        if (isMultipartFormData || originalRequest._skipMultipartAutoRetry) {
+          const safeRetryErr = new Error('Your session was refreshed. Please click Upload again to send your file safely.');
+          safeRetryErr.code = 'SESSION_REFRESHED_RETRY_UPLOAD';
+          safeRetryErr.status = 401;
+          return Promise.reject(safeRetryErr);
+        }
         return apiClient(originalRequest);
       } catch (refreshError) {
         if (typeof sessionExpiredHandler === 'function' && !url.includes('/auth/me')) {

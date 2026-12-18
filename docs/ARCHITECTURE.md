@@ -60,17 +60,19 @@ ca-firm-workspace/
     ├── package.json
     ├── .env.example
     ├── prisma/
-    │   ├── schema.prisma         # 25 Prisma models (19 active through Phase 4A; 6 schema-ready for Phases 4B–6)
-    │   ├── migrations/           # 7 applied MySQL migrations
+    │   ├── schema.prisma         # 25 Prisma models (22 active through Phase 4BCD; 3 schema-ready for Phases 5–6)
+    │   ├── migrations/           # 8 applied MySQL migrations
     │   └── seed.js               # Planned optional dev seed (not yet created)
-    ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; used Phase 4+)
+    ├── storage/                  # Private uploaded files directory (gitignored except .gitkeep; active in Phase 4+)
     │   ├── documents/
-    │   └── acknowledgements/
+    │   ├── acknowledgements/
+    │   └── tmp/                  # Staging folder for pre-validated Multer temp uploads (cleaned atomically)
     ├── src/
     │   ├── index.js              # Server startup, DB check, graceful shutdown (cron planned Phase 5)
     │   ├── app.js                # Express app factory (exported for Supertest)
-    │   ├── config/               # Env validation (Zod), Prisma singleton, cors
-    │   ├── middleware/           # Implemented: auth, authorize, csrf, validate, rateLimit, errorHandler (upload planned Phase 4)
+    │   ├── config/               # Env validation (Zod), Prisma singleton, cors, storage path/symlink helpers
+    │   ├── middleware/           # Implemented: auth, authorize, csrf, validate, rateLimit, upload, errorHandler
+    │   ├── services/             # Implemented: fileValidation.service.js, storage.service.js
     │   ├── utils/                # Implemented: AppError, asyncHandler, apiResponse, password, tokens, prismaErrors
     │   ├── jobs/                 # Planned Phase 5 node-cron scheduler (directory not yet created)
     │   ├── scripts/              # Implemented: initAdmin.js, recoverAdminPassword.js, cliPrompts.js
@@ -83,10 +85,10 @@ ca-firm-workspace/
     │       ├── services/         # Phase 3B Batch 1/5: Service catalog CRUD, staff read-only & scoped counts
     │       ├── checklists/       # Phase 3B Batch 1/5: Checklist templates, items CRUD, ordering, defaults & deactivated-service metadata edits
     │       ├── clientServices/   # Phase 3B Batch 2/5: Client-service enrollment, checklists & recurrence rules
-    │       ├── filings/          # Phase 3B Batch 3/5: Filings, canonical periods, metadata edits, state machine & reopen auto-clear recovery
+    │       ├── filings/          # Phase 3B Batch 3/5 & 4D: Filings, canonical periods, metadata edits, state machine, reopen & advisories
     │       ├── tasks/            # Phase 3B Batch 4/5: Standalone & filing-linked tasks, transitions, locks & history
-    │       ├── documentRequests/ # Phase 4A: General & filing-linked document requests, checklist snapshots & ownership sync
-    │       ├── documents/        # Planned (Phase 4B–4C: uploads, versioning, SHA-256 checks, reviews & downloads)
+    │       ├── documentRequests/ # Phase 4A & 4BCD: Requests, snapshots, ownership sync, auto/explicit completion & waivers
+    │       ├── documents/        # Phase 4BCD: Pre-authorized uploads, magic-byte/SHA-256 validation, reviews, vault & streaming downloads
     │       ├── calendar/         # Planned (Phase 5)
     │       ├── comments/         # Planned (Phase 5)
     │       ├── notifications/    # Phase 2B partial: delivery.service.js only (in-app DB notifications planned Phase 5)

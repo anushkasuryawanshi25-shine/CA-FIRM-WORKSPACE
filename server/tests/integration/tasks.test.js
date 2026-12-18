@@ -317,6 +317,9 @@ function buildPhase3BBatch4Store(seedData) {
           }));
       },
     },
+    documentRequest: {
+      findMany: async () => [],
+    },
     $transaction: async (fn) => fn(db),
   };
 

@@ -33,6 +33,7 @@ import { FilingTransitionDialog } from './FilingTransitionDialog';
 import { FilingTasksSection } from './FilingTasksSection';
 import { FilingTaskAdvisory } from './FilingTaskAdvisory';
 import { FilingDocumentRequestsSection } from '../documentRequests/FilingDocumentRequestsSection';
+import { FilingDocumentsSection } from '../documents/FilingDocumentsSection';
 import {
   formatFilingStatusLabel,
   formatUtcDateDDMMMYYYY,
@@ -433,6 +434,9 @@ export function FilingDetailsPage() {
 
       {/* Filing Document Requests & Requirements (Phase 4A) */}
       <FilingDocumentRequestsSection filing={filing} role={role} actorScope={actorScope} />
+
+      {/* Filing Documents Vault Section (Phase 4BCD) */}
+      <FilingDocumentsSection filing={filing} role={role} actorScope={actorScope} />
 
       {/* Status History Timeline */}
       <Card>

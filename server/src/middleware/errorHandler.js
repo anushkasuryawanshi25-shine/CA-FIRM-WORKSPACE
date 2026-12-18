@@ -1,4 +1,6 @@
+import multer from 'multer';
 import { env } from '../config/env.js';
+import { cleanupTempFileSafe } from '../services/storage.service.js';
 import { AppError } from '../utils/AppError.js';
 import { isTransientMysqlLockError } from '../utils/prismaErrors.js';
 
@@ -7,7 +9,10 @@ export function notFoundHandler(req, _res, next) {
 }
 
 // eslint-disable-next-line no-unused-vars
-export function errorHandler(err, _req, res, _next) {
+export function errorHandler(err, req, res, _next) {
+  if (req?.file?.path) {
+    void cleanupTempFileSafe(req.file.path);
+  }
   if (err instanceof AppError) {
     return res.status(err.statusCode).json({
       success: false,
@@ -15,6 +20,35 @@ export function errorHandler(err, _req, res, _next) {
         code: err.code,
         message: err.message,
         ...(err.details ? { details: err.details } : {}),
+      },
+    });
+  }
+
+  // Handle Multer multipart parsing and file size errors cleanly
+  if (err instanceof multer.MulterError || err?.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        success: false,
+        error: {
+          code: 'FILE_TOO_LARGE',
+          message: `Uploaded file exceeds the global ${env.MAX_UPLOAD_SIZE_MB} MB upload limit`,
+        },
+      });
+    }
+    if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_UPLOAD_FIELD',
+          message: 'Exactly one uploaded file under the expected "file" field is allowed',
+        },
+      });
+    }
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'INVALID_MULTIPART_REQUEST',
+        message: err.message || 'Malformed multipart upload payload',
       },
     });
   }

@@ -4,6 +4,8 @@ import { Card, CardContent } from '@/components/ui/Card';
 
 export function DocumentRequestSummaryCards({ counts, role = 'STAFF', scopeLabel = 'Across authorized scope' }) {
   const isClient = role === 'CLIENT';
+  const activeRequests =
+    (counts?.open ?? 0) + (counts?.partiallySubmitted ?? 0) + (counts?.underReview ?? 0);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -21,17 +23,17 @@ export function DocumentRequestSummaryCards({ counts, role = 'STAFF', scopeLabel
       <Card>
         <CardContent className="pt-4">
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-medium uppercase tracking-wide">Open / Overdue</span>
+            <span className="font-medium uppercase tracking-wide">Active / Overdue</span>
             <FolderClock className="h-4 w-4 text-warning" aria-hidden="true" />
           </div>
           <p className="mt-2 font-display text-2xl font-bold text-navy tabular-nums">
-            {counts?.open ?? 0}
+            {activeRequests}
             <span className="ml-2 text-sm font-semibold text-danger">
               ({counts?.overdue ?? 0} overdue)
             </span>
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {counts?.cancelled ?? 0} cancelled • {counts?.completed ?? 0} completed
+            {counts?.open ?? 0} open • {counts?.partiallySubmitted ?? 0} partial • {counts?.underReview ?? 0} in review • {counts?.completed ?? 0} completed • {counts?.cancelled ?? 0} cancelled
           </p>
         </CardContent>
       </Card>
@@ -68,8 +70,8 @@ export function DocumentRequestSummaryCards({ counts, role = 'STAFF', scopeLabel
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {isClient
-              ? 'Open requirements past effective due date'
-              : 'Open requests missing eligible Staff ownership'}
+              ? 'Active requirements past effective due date'
+              : 'Active requests missing eligible Staff ownership'}
           </p>
         </CardContent>
       </Card>

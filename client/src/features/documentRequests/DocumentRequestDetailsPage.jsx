@@ -8,6 +8,9 @@ import {
   ArrowUp,
   Ban,
   Building2,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
   Edit3,
   FileCheck2,
   History,
@@ -15,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
   UserCheck,
   UserCog,
 } from 'lucide-react';
@@ -22,21 +26,33 @@ import { toast } from 'sonner';
 import {
   addRequestItemRequest,
   cancelDocumentRequestRequest,
+  completeDocumentRequestRequest,
   documentRequestKeys,
   fetchDocumentRequestByIdRequest,
   fetchDocumentRequestHistoryRequest,
-  invalidateDocumentRequestQueries,
   reassignDocumentRequestRequest,
   removeRequestItemRequest,
   reorderRequestItemsRequest,
   updateDocumentRequestMetadataRequest,
   updateRequestItemRequest,
 } from '@/api/documentRequests.api';
+import {
+  downloadAuthorizedDocumentRequest,
+  reviewRequestItemDocumentRequest,
+  uploadRequestItemDocumentRequest,
+} from '@/api/documents.api';
+import { invalidateDocumentLifecycleQueries } from '@/api/invalidation';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
 import { ErrorState, LoadingState } from '@/components/common/FeedbackStates';
+import { CollectionProgress } from '@/features/documents/CollectionProgress';
+import { CompleteCollectionDialog } from '@/features/documents/CompleteCollectionDialog';
+import { DocumentReviewDialog } from '@/features/documents/DocumentReviewDialog';
+import { DocumentVersionHistoryDialog } from '@/features/documents/DocumentVersionHistoryDialog';
+import { ItemUploadDialog } from '@/features/documents/ItemUploadDialog';
+import { formatFileSize } from '@/features/documents/documentConstants';
 import { EditDocumentRequestDialog } from './EditDocumentRequestDialog';
 import { RequestItemFormDialog } from './RequestItemFormDialog';
 import { CancelDocumentRequestDialog } from './CancelDocumentRequestDialog';
@@ -69,23 +85,35 @@ export function DocumentRequestDetailsPage() {
   const [itemDialogState, setItemDialogState] = useState({ open: false, item: null });
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
+  const [uploadTargetItem, setUploadTargetItem] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [reviewTargetItem, setReviewTargetItem] = useState(null);
+  const [historyDocument, setHistoryDocument] = useState(null);
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [downloadingDocId, setDownloadingDocId] = useState(null);
 
   const detailQuery = useQuery({
     queryKey: documentRequestKeys.detail(requestId, actorScope),
     queryFn: ({ signal }) => fetchDocumentRequestByIdRequest(requestId, { signal }),
     enabled: Boolean(requestId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
   });
 
   const historyQuery = useQuery({
     queryKey: documentRequestKeys.history(requestId, actorScope),
     queryFn: ({ signal }) => fetchDocumentRequestHistoryRequest(requestId, { signal }),
     enabled: Boolean(requestId) && Boolean(detailQuery.data),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
   });
 
   const req = detailQuery.data;
 
   const invalidateAll = async (updated) => {
-    await invalidateDocumentRequestQueries(queryClient, {
+    await invalidateDocumentLifecycleQueries(queryClient, {
       requestId: updated?.id || requestId,
       clientId: updated?.clientId || req?.clientId,
       filingId: updated?.filingId || req?.filingId,
@@ -165,6 +193,58 @@ export function DocumentRequestDetailsPage() {
       toast.error(err?.message || 'Unable to reassign responsibility');
     },
   });
+
+  const uploadMutation = useMutation({
+    mutationFn: ({ itemId, formData }) =>
+      uploadRequestItemDocumentRequest(itemId, formData, {
+        onUploadProgress: (evt) => {
+          if (evt.total) setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+        },
+      }),
+    onSuccess: async (res) => {
+      toast.success('Offline document uploaded successfully');
+      setUploadTargetItem(null);
+      setUploadProgress(0);
+      await invalidateAll(res?.documentRequest);
+    },
+    onError: () => {
+      setUploadProgress(0);
+    },
+  });
+
+  const reviewMutation = useMutation({
+    mutationFn: ({ itemId, payload }) => reviewRequestItemDocumentRequest(itemId, payload),
+    onSuccess: async (res) => {
+      toast.success('Verification decision recorded');
+      setReviewTargetItem(null);
+      await invalidateAll(res?.documentRequest);
+    },
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: (payload) => completeDocumentRequestRequest(req.id, payload),
+    onSuccess: async (updated) => {
+      toast.success('Document collection completed');
+      setCompleteOpen(false);
+      await invalidateAll(updated);
+    },
+  });
+
+  const handleDownloadCurrent = async (item) => {
+    if (!item?.document?.id || !item.currentVersion) return;
+    setDownloadingDocId(item.document.id);
+    try {
+      await downloadAuthorizedDocumentRequest(item.document.id, {
+        versionId: item.currentVersion.id,
+        fallbackFileName: item.currentVersion.originalFileName,
+      });
+      toast.success(`Downloaded ${item.currentVersion.originalFileName}`);
+    } catch (err) {
+      toast.error(err?.message || 'Unable to download document');
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
 
   if (detailQuery.isLoading) {
     return <LoadingState rows={6} />;
@@ -293,6 +373,32 @@ export function DocumentRequestDetailsPage() {
               Sync to Filing Assignee
             </Button>
           )}
+          {perms.canCompleteCollection && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                completeMutation.reset();
+                setCompleteOpen(true);
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Complete Collection
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            loading={detailQuery.isFetching}
+            onClick={() => {
+              detailQuery.refetch();
+              historyQuery.refetch();
+            }}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </Button>
           {perms.canCancel && (
             <Button
               type="button"
@@ -423,27 +529,39 @@ export function DocumentRequestDetailsPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Collection Scope (Phase 4A)</CardTitle>
-              <CardDescription>Requirement counts and collection status overview.</CardDescription>
+              <CardTitle>Collection Scope &amp; Progress</CardTitle>
+              <CardDescription>Live mandatory acceptance, review queue, and closure status.</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
+            <CollectionProgress progress={req.collectionProgress} />
             <div className="flex justify-between py-1.5 border-b border-line tabular-nums">
               <span className="text-slate-500">Total Requirements</span>
               <span className="font-semibold text-navy">{req.itemsSummary?.total ?? 0}</span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-line tabular-nums">
-              <span className="text-slate-500">Mandatory</span>
-              <span className="font-semibold text-navy">{req.itemsSummary?.mandatory ?? 0}</span>
-            </div>
-            <div className="flex justify-between py-1.5 border-b border-line tabular-nums">
-              <span className="text-slate-500">Optional</span>
-              <span className="font-semibold text-navy">{req.itemsSummary?.optional ?? 0}</span>
+              <span className="text-slate-500">Mandatory / Optional</span>
+              <span className="font-semibold text-navy">
+                {req.itemsSummary?.mandatory ?? 0} / {req.itemsSummary?.optional ?? 0}
+              </span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-line tabular-nums">
               <span className="text-slate-500">Overdue Items</span>
               <span className="font-semibold text-danger">{req.itemsSummary?.overdue ?? 0}</span>
             </div>
+
+            {req.completedAt && req.closureSummary && (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-950 space-y-1">
+                <p className="font-semibold">
+                  Completed {formatUtcDateTime(req.completedAt)} ({req.closureSummary.completionMode === 'AUTO' ? 'Automatic' : 'Explicit Staff Closure'})
+                </p>
+                {req.closureSummary.waivedCount > 0 && (
+                  <p>
+                    {req.closureSummary.waivedCount} optional item(s) waived without marking Accepted.
+                  </p>
+                )}
+              </div>
+            )}
 
             {isAdmin && req.filing && perms.reassignGuidance === 'REASSIGN_PARENT_FILING' && (
               <div className="rounded-md border border-line bg-slate-50 p-2.5 text-[11px] text-slate-600 space-y-2">
@@ -458,10 +576,6 @@ export function DocumentRequestDetailsPage() {
                 </Button>
               </div>
             )}
-
-            <div className="rounded-md border border-indigo-100 bg-indigo-50/70 p-2.5 text-[11px] text-slate-700">
-              Client document uploads and Staff verification workflows will activate in Phases 4B and 4C.
-            </div>
           </CardContent>
         </Card>
       </div>
@@ -537,60 +651,138 @@ export function DocumentRequestDetailsPage() {
                         </strong>
                       </span>
                     </div>
+
+                    {item.latestRejectionReason && (
+                      <div className="rounded-md border border-danger/30 bg-red-50 px-2.5 py-1.5 text-xs text-danger">
+                        <strong>Correction Instructions:</strong> {item.latestRejectionReason}
+                      </div>
+                    )}
+
+                    {item.currentVersion && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-600">
+                        <span>
+                          Latest file:{' '}
+                          <strong className="text-navy">{item.currentVersion.originalFileName}</strong> (v
+                          {item.currentVersion.versionNumber}, {formatFileSize(item.currentVersion.fileSizeBytes)})
+                        </span>
+                        {item.currentVersion.isDuplicateHash && (
+                          <StatusBadge variant="warning">Duplicate Hash</StatusBadge>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  {perms.canManageItems && (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={idx === 0 || reorderMutation.isPending}
-                        onClick={() => handleMoveItem(idx, -1)}
-                        aria-label={`Move ${item.title} up`}
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={idx === items.length - 1 || reorderMutation.isPending}
-                        onClick={() => handleMoveItem(idx, 1)}
-                        aria-label={`Move ${item.title} down`}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </Button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {item.document && item.currentVersion && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          loading={downloadingDocId === item.document.id}
+                          onClick={() => handleDownloadCurrent(item)}
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          Download
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setHistoryDocument(item.document)}
+                        >
+                          <History className="h-3.5 w-3.5" aria-hidden="true" />
+                          Versions ({item.versionsCount})
+                        </Button>
+                      </>
+                    )}
+
+                    {item.canStaffUploadOffline && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          updateItemMutation.reset();
-                          setItemDialogState({ open: true, item });
+                          uploadMutation.reset();
+                          setUploadTargetItem(item);
                         }}
                       >
-                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Edit
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        {item.status === 'CORRECTION_REQUIRED' ? 'Offline Resubmit' : 'Upload Offline'}
                       </Button>
+                    )}
+
+                    {item.canStaffReview && (
                       <Button
                         type="button"
-                        variant="ghost"
                         size="sm"
-                        disabled={cannotRemoveLastOrMandatory || removeItemMutation.isPending}
-                        title={
-                          cannotRemoveLastOrMandatory
-                            ? 'Request must retain at least 1 item and 1 mandatory item'
-                            : 'Remove requirement'
-                        }
-                        onClick={() => removeItemMutation.mutate({ itemId: item.id })}
-                        aria-label={`Remove ${item.title}`}
-                        className="text-danger hover:text-danger"
+                        onClick={() => {
+                          reviewMutation.reset();
+                          setReviewTargetItem(item);
+                        }}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Review
                       </Button>
-                    </div>
-                  )}
+                    )}
+
+                    {perms.canManageItems && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={idx === 0 || reorderMutation.isPending}
+                          onClick={() => handleMoveItem(idx, -1)}
+                          aria-label={`Move ${item.title} up`}
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={idx === items.length - 1 || reorderMutation.isPending}
+                          onClick={() => handleMoveItem(idx, 1)}
+                          aria-label={`Move ${item.title} down`}
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </Button>
+                        {item.canEditDueDate && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              updateItemMutation.reset();
+                              setItemDialogState({ open: true, item });
+                            }}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Edit
+                          </Button>
+                        )}
+                        {item.canRemove && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={cannotRemoveLastOrMandatory || removeItemMutation.isPending}
+                            title={
+                              cannotRemoveLastOrMandatory
+                                ? 'Request must retain at least 1 item and 1 mandatory item'
+                                : 'Remove requirement'
+                            }
+                            onClick={() => removeItemMutation.mutate({ itemId: item.id })}
+                            aria-label={`Remove ${item.title}`}
+                            className="text-danger hover:text-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -679,6 +871,44 @@ export function DocumentRequestDetailsPage() {
           serverError={reassignMutation.error}
         />
       )}
+
+      <ItemUploadDialog
+        open={Boolean(uploadTargetItem)}
+        onOpenChange={(open) => !open && setUploadTargetItem(null)}
+        item={uploadTargetItem}
+        isStaffOffline
+        onUpload={(itemId, formData) => uploadMutation.mutateAsync({ itemId, formData })}
+        isSubmitting={uploadMutation.isPending}
+        uploadProgress={uploadProgress}
+        serverError={uploadMutation.error}
+      />
+
+      <DocumentReviewDialog
+        open={Boolean(reviewTargetItem)}
+        onOpenChange={(open) => !open && setReviewTargetItem(null)}
+        item={reviewTargetItem}
+        onSubmitReview={(itemId, payload) => reviewMutation.mutateAsync({ itemId, payload })}
+        onRefreshLatest={() => detailQuery.refetch()}
+        isSubmitting={reviewMutation.isPending}
+        serverError={reviewMutation.error}
+      />
+
+      <DocumentVersionHistoryDialog
+        open={Boolean(historyDocument)}
+        onOpenChange={(open) => !open && setHistoryDocument(null)}
+        document={historyDocument}
+        role={role}
+      />
+
+      <CompleteCollectionDialog
+        open={completeOpen}
+        onOpenChange={setCompleteOpen}
+        documentRequest={req}
+        onComplete={(payload) => completeMutation.mutateAsync(payload)}
+        onRefreshLatest={() => detailQuery.refetch()}
+        isSubmitting={completeMutation.isPending}
+        serverError={completeMutation.error}
+      />
     </div>
   );
 }

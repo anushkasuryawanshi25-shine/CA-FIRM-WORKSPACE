@@ -396,3 +396,15 @@ export const reassignDocumentRequestSchema = {
     })
     .strict(),
 };
+
+export const completeDocumentRequestSchema = {
+  ...documentRequestIdParamSchema,
+  body: z
+    .object({
+      expectedUpdatedAt: expectedUpdatedAtField,
+      confirmWaiveOptionalItems: z.boolean().optional().default(false),
+      waiverReason: optionalNullableTrimmed(1000),
+      notes: optionalNullableTrimmed(1000),
+    })
+    .strict(),
+};

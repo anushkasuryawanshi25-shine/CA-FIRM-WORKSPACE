@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, FolderOpen, KeyRound, LayoutDashboard, ListTodo, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
+import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, FolderArchive, FolderOpen, KeyRound, LayoutDashboard, ListTodo, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -14,6 +14,7 @@ const ROLE_NAV_ITEMS = {
     { to: '/admin/services', label: 'Services & Checklists', icon: ClipboardCheck, end: false },
     { to: '/admin/filings', label: 'Filings', icon: FileCheck2, end: false },
     { to: '/admin/document-requests', label: 'Document Requests', icon: FolderOpen, end: false },
+    { to: '/admin/documents', label: 'Document Vault', icon: FolderArchive, end: false },
     { to: '/admin/tasks', label: 'Tasks', icon: ListTodo, end: false },
     { to: '/admin/staff', label: 'Staff Directory', icon: Briefcase, end: true },
     { to: '/admin/users', label: 'User Management', icon: Users, end: true },
@@ -26,6 +27,7 @@ const ROLE_NAV_ITEMS = {
     { to: '/staff/services', label: 'Services & Checklists', icon: ClipboardCheck, end: false },
     { to: '/staff/filings', label: 'Filings', icon: FileCheck2, end: false },
     { to: '/staff/document-requests', label: 'Document Requests', icon: FolderOpen, end: false },
+    { to: '/staff/documents', label: 'Document Vault', icon: FolderArchive, end: false },
     { to: '/staff/tasks', label: 'Tasks', icon: ListTodo, end: false },
     { to: '/change-password', label: 'Change Password', icon: KeyRound, end: true },
   ],

@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { ErrorState, LoadingState } from '@/components/common/FeedbackStates';
 import { FilingStatusTimeline } from './FilingStatusTimeline';
 import { FilingDocumentRequestsSection } from '../documentRequests/FilingDocumentRequestsSection';
+import { FilingDocumentsSection } from '../documents/FilingDocumentsSection';
 import {
   formatFilingStatusLabel,
   formatUtcDateDDMMMYYYY,
@@ -117,6 +118,12 @@ export function ClientPortalFilingDetailsPage() {
       </Card>
 
       <FilingDocumentRequestsSection
+        filing={filing}
+        role="CLIENT"
+        actorScope={`CLIENT:${user?.id || 'anon'}`}
+      />
+
+      <FilingDocumentsSection
         filing={filing}
         role="CLIENT"
         actorScope={`CLIENT:${user?.id || 'anon'}`}

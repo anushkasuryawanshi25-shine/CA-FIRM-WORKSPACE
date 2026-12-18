@@ -82,8 +82,10 @@ export const STAFF_CREATABLE_FILING_STATUSES = new Set([
 export const DOCUMENT_REQUEST_STATUS_OPTIONS = [
   { value: 'ALL', label: 'All Statuses' },
   { value: 'OPEN', label: 'Open' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'PARTIALLY_SUBMITTED', label: 'Partially Submitted' },
+  { value: 'UNDER_REVIEW', label: 'Under Review' },
   { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
 ];
 
 export const DOCUMENT_REQUEST_TYPE_OPTIONS = [

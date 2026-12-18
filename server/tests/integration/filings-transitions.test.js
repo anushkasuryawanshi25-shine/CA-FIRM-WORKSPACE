@@ -192,6 +192,9 @@ function buildTransitionStore(seedData) {
         return entry;
       },
     },
+    documentRequest: {
+      findMany: async () => [],
+    },
     $transaction: async (cb) => {
       const snapFilings = new Map([...filings.entries()].map(([k, v]) => [k, { ...v }]));
       const snapHist = new Map([...filingStatusHistory.entries()].map(([k, v]) => [k, { ...v }]));

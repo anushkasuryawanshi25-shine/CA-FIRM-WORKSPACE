@@ -1,9 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Briefcase, Building2, FileCheck2, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
+import { Briefcase, Building2, FileCheck2, FolderArchive, FolderOpen, KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
 import { fetchClientsRequest } from '@/api/clients.api';
 import { useAuth } from '@/features/auth/AuthContext';
+import { WorkspaceDocumentSummaryCard } from '@/features/documents/WorkspaceDocumentSummaryCard';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -50,6 +51,18 @@ export function ClientPortalHomePage() {
             </Link>
           </Button>
           <Button asChild variant="outline" size="md">
+            <Link to="/client/document-requests">
+              <FolderOpen className="h-4 w-4 text-teal" aria-hidden="true" />
+              Document Requests
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="md">
+            <Link to="/client/documents">
+              <FolderArchive className="h-4 w-4 text-primary" aria-hidden="true" />
+              Document Vault
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="md">
             <Link to="/change-password">
               <KeyRound className="h-4 w-4 text-slate-500" aria-hidden="true" />
               Change Password
@@ -57,6 +70,8 @@ export function ClientPortalHomePage() {
           </Button>
         </div>
       </div>
+
+      <WorkspaceDocumentSummaryCard role="CLIENT" />
 
       <div className="space-y-3">
         <h2 className="font-display text-base font-semibold text-navy">Linked Client Organization(s)</h2>

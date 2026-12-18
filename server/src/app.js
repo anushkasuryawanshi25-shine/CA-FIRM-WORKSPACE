@@ -15,6 +15,7 @@ import clientServicesRoutes from './modules/clientServices/clientServices.routes
 import filingsRoutes from './modules/filings/filings.routes.js';
 import tasksRoutes from './modules/tasks/tasks.routes.js';
 import documentRequestsRoutes from './modules/documentRequests/documentRequests.routes.js';
+import documentsRoutes, { requestItemDocumentsRouter } from './modules/documents/documents.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { requireRole } from './middleware/authorize.middleware.js';
 import { csrfProtection } from './middleware/csrf.middleware.js';
@@ -68,6 +69,10 @@ export function createApp() {
 
   // Document requests & requirements endpoints (Phase 4A)
   app.use('/api/v1/document-requests', documentRequestsRoutes);
+
+  // Document uploads, verification & vault endpoints (Phase 4BCD)
+  app.use('/api/v1/request-items', requestItemDocumentsRouter);
+  app.use('/api/v1/documents', documentsRoutes);
 
   // Admin-protected system diagnostics endpoint
   app.get(

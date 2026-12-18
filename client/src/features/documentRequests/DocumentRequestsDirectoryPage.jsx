@@ -73,6 +73,9 @@ export function DocumentRequestsDirectoryPage() {
   const listQuery = useQuery({
     queryKey: listQueryKey,
     queryFn: ({ signal }) => fetchDocumentRequestsRequest(queryParams, { signal }),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnMount: 'always',
     placeholderData: (prev, prevQuery) =>
       prevQuery?.queryKey?.[2] === actorScope ? prev : undefined,
   });

@@ -38,6 +38,7 @@ import { nestedClientServicesRouter } from '../clientServices/clientServices.rou
 import { nestedClientFilingsRouter } from '../filings/filings.routes.js';
 import { nestedClientTasksRouter } from '../tasks/tasks.routes.js';
 import { nestedClientDocumentRequestsRouter } from '../documentRequests/documentRequests.routes.js';
+import { nestedClientDocumentsRouter } from '../documents/documents.routes.js';
 
 const router = Router();
 
@@ -110,5 +111,8 @@ router.use('/:clientId/tasks', nestedClientTasksRouter);
 
 // Client-wise document requests (Phase 4A)
 router.use('/:clientId/document-requests', nestedClientDocumentRequestsRouter);
+
+// Client-wise documents (Phase 4BCD)
+router.use('/:clientId/documents', nestedClientDocumentsRouter);
 
 export default router;

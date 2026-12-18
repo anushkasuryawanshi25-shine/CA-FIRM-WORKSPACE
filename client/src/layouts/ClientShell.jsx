@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Briefcase, Building2, FileCheck2, FolderOpen, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { Briefcase, Building2, FileCheck2, FolderArchive, FolderOpen, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -99,6 +99,18 @@ export function ClientShell() {
                 Document Requests
               </NavLink>
               <NavLink
+                to="/client/documents"
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                    isActive ? 'bg-indigo-50 text-primary' : 'text-slate-600 hover:bg-slate-100 hover:text-navy'
+                  )
+                }
+              >
+                <FolderArchive className="h-3.5 w-3.5" aria-hidden="true" />
+                Document Vault
+              </NavLink>
+              <NavLink
                 to="/change-password"
                 className={({ isActive }) =>
                   cn(
@@ -147,6 +159,9 @@ export function ClientShell() {
             </NavLink>
             <NavLink to="/client/document-requests" onClick={() => setMobileNavOpen(false)} className="block rounded-md px-3 py-1.5 text-xs font-medium text-navy hover:bg-slate-100">
               Document Requests
+            </NavLink>
+            <NavLink to="/client/documents" onClick={() => setMobileNavOpen(false)} className="block rounded-md px-3 py-1.5 text-xs font-medium text-navy hover:bg-slate-100">
+              Document Vault
             </NavLink>
             <NavLink to="/change-password" onClick={() => setMobileNavOpen(false)} className="block rounded-md px-3 py-1.5 text-xs font-medium text-navy hover:bg-slate-100">
               Change Password

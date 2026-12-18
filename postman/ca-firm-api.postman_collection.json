@@ -13295,6 +13295,1671 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "11. Document Uploads, Verification & Vault",
+      "item": [
+        {
+          "name": "Get CSRF Token & Init Phase 4BCD Tag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('CSRF 200', () => { pm.response.to.have.status(200); });",
+                  "const token = pm.response.json().data?.csrfToken; if (token) pm.environment.set('csrfToken', token);",
+                  "pm.environment.set('p4bcdTag', 'P4_' + Date.now().toString(36).toUpperCase());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/csrf-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "csrf-token"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin Login (Phase 4BCD Setup)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: Admin Creates Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client A created 201', () => { pm.response.to.have.status(201); });",
+                  "pm.environment.set('p4bcdClientAId', pm.response.json().data.client.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientCode\": \"P4A_{{p4bcdTag}}\",\n  \"legalName\": \"Phase 4BCD Alpha Traders {{p4bcdTag}}\",\n  \"entityType\": \"PRIVATE_LIMITED\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: Admin Creates Client B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client B created 201', () => { pm.response.to.have.status(201); });",
+                  "pm.environment.set('p4bcdClientBId', pm.response.json().data.client.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientCode\": \"P4B_{{p4bcdTag}}\",\n  \"legalName\": \"Phase 4BCD Beta Partners {{p4bcdTag}}\",\n  \"entityType\": \"LLP\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: Admin Lists Staff Profiles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff list 200', () => { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data.staff || [];",
+                  "const s1 = list.find(s => s.user?.email === pm.environment.get('staffEmail'));",
+                  "pm.expect(s1).to.be.an('object');",
+                  "pm.environment.set('p4bcdStaff1ProfileId', s1.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/staff?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "staff"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: Admin Assigns Staff 1 to Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Assigned Staff 1 201', () => { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffProfileId\": \"{{p4bcdStaff1ProfileId}}\",\n  \"assignmentRole\": \"PRIMARY\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4bcdClientAId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4bcdClientAId}}",
+                "assignments"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: Admin Lists Client Users",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Eligible users 200', () => { pm.response.to.have.status(200); });",
+                  "const users = pm.response.json().data.users || [];",
+                  "const cu = users.find(u => u.email === pm.environment.get('clientEmail'));",
+                  "pm.expect(cu).to.be.an('object');",
+                  "pm.environment.set('p4bcdClientUserId', cu.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4bcdClientAId}}/eligible-users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4bcdClientAId}}",
+                "eligible-users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Setup: Admin Links Client Portal User to Client A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Linked client user 201', () => { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{p4bcdClientUserId}}\",\n  \"designation\": \"Director\",\n  \"isPrimaryContact\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4bcdClientAId}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4bcdClientAId}}",
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 1 login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Creates KYC Document Request (2 Mandatory + 1 Optional)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Request created 201', () => { pm.response.to.have.status(201); });",
+                  "const dr = pm.response.json().data.documentRequest;",
+                  "pm.environment.set('p4bcdReqId', dr.id);",
+                  "pm.environment.set('p4bcdReqUpdatedAt', dr.updatedAt);",
+                  "pm.environment.set('p4bcdItem1Id', dr.items[0].id);",
+                  "pm.environment.set('p4bcdItem2Id', dr.items[1].id);",
+                  "pm.environment.set('p4bcdItem3Id', dr.items[2].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": \"{{p4bcdClientAId}}\",\n  \"title\": \"Annual KYC Collection {{p4bcdTag}}\",\n  \"instructions\": \"Upload clear PDF scans\",\n  \"items\": [\n    {\n      \"title\": \"PAN Card PDF\",\n      \"acceptedFormats\": \"pdf\",\n      \"maxFileSizeMb\": 5,\n      \"isMandatory\": true\n    },\n    {\n      \"title\": \"Offline Signed Form\",\n      \"acceptedFormats\": \"pdf\",\n      \"maxFileSizeMb\": 5,\n      \"isMandatory\": true\n    },\n    {\n      \"title\": \"Optional CSV Summary\",\n      \"acceptedFormats\": \"pdf,csv\",\n      \"maxFileSizeMb\": 5,\n      \"isMandatory\": false\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Uploads Standalone Client Document (v1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Standalone upload 201', () => { pm.response.to.have.status(201); });",
+                  "const doc = pm.response.json().data.document;",
+                  "pm.expect(doc.verificationStatus).to.eql('STANDALONE_STORED');",
+                  "pm.expect(doc.verificationStatusLabel).to.eql('Stored (Not subject to request verification)');",
+                  "pm.environment.set('p4bcdStandaloneDocId', doc.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "clientId",
+                  "value": "{{p4bcdClientAId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "title",
+                  "value": "Incorporation Deed {{p4bcdTag}}",
+                  "type": "text"
+                },
+                {
+                  "key": "category",
+                  "value": "KYC",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-valid-v1.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Uploads Standalone Document Version (v2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Standalone version v2 201', () => { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json().data;",
+                  "pm.expect(d.version.versionNumber).to.eql(2);",
+                  "pm.expect(d.document.versions.length).to.eql(2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "expectedCurrentVersionNumber",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "notes",
+                  "value": "Updated certified copy",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-corrected-v2.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents/{{p4bcdStandaloneDocId}}/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{p4bcdStandaloneDocId}}",
+                "versions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client User Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{clientPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Rejects Unsupported File Format on PDF-Only Item (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unsupported format rejected 400', () => { pm.response.to.have.status(400); });",
+                  "pm.expect(pm.response.json().error.code).to.eql('UNSUPPORTED_FILE_FORMAT');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-invalid-format.txt"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Rejects Empty Zero-Byte Upload (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Empty file rejected 400', () => { pm.response.to.have.status(400); });",
+                  "pm.expect(pm.response.json().error.code).to.eql('EMPTY_FILE_NOT_ALLOWED');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-empty.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Uploads Valid PAN PDF (v1 -> 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Initial client upload 201', () => { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json().data;",
+                  "pm.expect(d.requestItem.status).to.eql('SUBMITTED');",
+                  "pm.expect(d.documentRequest.status).to.eql('PARTIALLY_SUBMITTED');",
+                  "pm.expect(d.version.versionNumber).to.eql(1);",
+                  "pm.expect(d.version.storedFileName).to.be.undefined;",
+                  "pm.environment.set('p4bcdDocId', d.document.id);",
+                  "pm.environment.set('p4bcdV1Id', d.version.id);",
+                  "pm.environment.set('p4bcdItem1UpdatedAt', d.requestItem.updatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "notes",
+                  "value": "Initial submission",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-valid-v1.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Authorized Download of v1 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client download 200', () => { pm.response.to.have.status(200); });",
+                  "pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment');",
+                  "pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "pm.expect(pm.response.text()).to.include('%PDF-1.4');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents/{{p4bcdDocId}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{p4bcdDocId}}",
+                "download"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Self-Approval Review Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client self-review denied 403', () => { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"expectedVersionId\": \"{{p4bcdV1Id}}\",\n  \"expectedItemUpdatedAt\": \"{{p4bcdItem1UpdatedAt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "review"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Direct Standalone Vault Upload Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client standalone upload denied 403', () => { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "clientId",
+                  "value": "{{p4bcdClientAId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "title",
+                  "value": "Unauthorized Direct Upload",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-valid-v1.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Cross-Client Access Denied on Client B (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cross-client docs denied 403', () => { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clients/{{p4bcdClientBId}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clients",
+                "{{p4bcdClientBId}}",
+                "documents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin Login for Governance & Monitoring Verification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin Monitors Document Vault & Counts (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin vault list 200', () => { pm.response.to.have.status(200); });",
+                  "pm.expect(pm.response.json().data.counts.total).to.be.at.least(2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents?clientId={{p4bcdClientAId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ],
+              "query": [
+                {
+                  "key": "clientId",
+                  "value": "{{p4bcdClientAId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin Routine Review Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin routine review denied 403', () => { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"expectedVersionId\": \"{{p4bcdV1Id}}\",\n  \"expectedItemUpdatedAt\": \"{{p4bcdItem1UpdatedAt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "review"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin Routine Offline Upload Denied (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin routine upload denied 403', () => { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-offline.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem2Id}}/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem2Id}}",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Login for Review & Completion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 1 login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Requests Correction on v1 (200 CORRECTION_REQUIRED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Correction request 200', () => { pm.response.to.have.status(200); });",
+                  "pm.expect(pm.response.json().data.requestItem.status).to.eql('CORRECTION_REQUIRED');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"CORRECTION_REQUIRED\",\n  \"remarks\": \"Upload legible scan showing full PAN signature\",\n  \"expectedVersionId\": \"{{p4bcdV1Id}}\",\n  \"expectedItemUpdatedAt\": \"{{p4bcdItem1UpdatedAt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "review"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Login to Resubmit Corrected File",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Client login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": \"{{clientPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Resubmits Corrected PDF (v2 -> 201 RESUBMITTED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Resubmission 201', () => { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json().data;",
+                  "pm.expect(d.requestItem.status).to.eql('RESUBMITTED');",
+                  "pm.expect(d.requestItem.latestRejectionReason).to.be.null;",
+                  "pm.expect(d.version.versionNumber).to.eql(2);",
+                  "pm.environment.set('p4bcdV2Id', d.version.id);",
+                  "pm.environment.set('p4bcdItem1UpdatedAt', d.requestItem.updatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "notes",
+                  "value": "Re-scanned PAN clear copy",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-corrected-v2.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Login for Approval, Offline Upload & Waiver Completion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff 1 login 200', () => { pm.response.to.have.status(200); });",
+                  "pm.environment.set('csrfToken', pm.cookies.get('ca_csrf_token') || pm.environment.get('csrfToken'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Approves Corrected v2 (200 ACCEPTED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Approval 200', () => { pm.response.to.have.status(200); });",
+                  "pm.expect(pm.response.json().data.requestItem.status).to.eql('ACCEPTED');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"remarks\": \"Verified legible PAN copy\",\n  \"expectedVersionId\": \"{{p4bcdV2Id}}\",\n  \"expectedItemUpdatedAt\": \"{{p4bcdItem1UpdatedAt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem1Id}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem1Id}}",
+                "review"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Performs Offline Upload on Item 2 (201 STAFF_OFFLINE_UPLOAD)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Offline upload 201', () => { pm.response.to.have.status(201); });",
+                  "const d = pm.response.json().data;",
+                  "pm.expect(d.version.uploadSource).to.eql('STAFF_OFFLINE_UPLOAD');",
+                  "pm.environment.set('p4bcdItem2VerId', d.version.id);",
+                  "pm.environment.set('p4bcdItem2UpdatedAt', d.requestItem.updatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "notes",
+                  "value": "Received physical signed copy",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-offline.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem2Id}}/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem2Id}}",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Approves Offline Item 2 (200 ACCEPTED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Offline item accepted 200', () => { pm.response.to.have.status(200); });",
+                  "const dr = pm.response.json().data.documentRequest;",
+                  "pm.expect(dr.collectionProgress.readyForExplicitCompletionIndicator).to.eql(true);",
+                  "pm.environment.set('p4bcdReqUpdatedAt', dr.updatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"ACCEPTED\",\n  \"expectedVersionId\": \"{{p4bcdItem2VerId}}\",\n  \"expectedItemUpdatedAt\": \"{{p4bcdItem2UpdatedAt}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/request-items/{{p4bcdItem2Id}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "request-items",
+                "{{p4bcdItem2Id}}",
+                "review"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff 1 Explicitly Completes Collection Waiving Optional Item (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Collection completed 200', () => { pm.response.to.have.status(200); });",
+                  "const dr = pm.response.json().data.documentRequest;",
+                  "pm.expect(dr.status).to.eql('COMPLETED');",
+                  "pm.expect(dr.completedAt).to.be.a('string');",
+                  "pm.expect(dr.closureSummary.waivedCount).to.eql(1);",
+                  "const opt = dr.items.find(i => !i.isMandatory);",
+                  "pm.expect(opt.status).to.eql('REQUESTED');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedUpdatedAt\": \"{{p4bcdReqUpdatedAt}}\",\n  \"confirmWaiveOptionalItems\": true,\n  \"notes\": \"Mandatory KYC docs accepted; optional summary waived\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-requests/{{p4bcdReqId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-requests",
+                "{{p4bcdReqId}}",
+                "complete"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Historical Version v1 Download Remains Accessible After Completion (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Historical v1 download 200', () => { pm.response.to.have.status(200); });",
+                  "pm.expect(pm.response.text()).to.include('%PDF-1.4');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents/{{p4bcdDocId}}/versions/{{p4bcdV1Id}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{p4bcdDocId}}",
+                "versions",
+                "{{p4bcdV1Id}}",
+                "download"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request-Linked Document Rejects Standalone /versions Bypass (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Bypass rejected 409', () => { pm.response.to.have.status(409); });",
+                  "pm.expect(pm.response.json().error.code).to.eql('USE_REQUEST_ITEM_UPLOAD_ENDPOINT');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "expectedCurrentVersionNumber",
+                  "value": "2",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "postman/fixtures/synthetic-valid-v1.pdf"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents/{{p4bcdDocId}}/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{p4bcdDocId}}",
+                "versions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vault Filtering by sourceType=STANDALONE & Staff Summary (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Standalone filter 200', () => { pm.response.to.have.status(200); });",
+                  "const docs = pm.response.json().data.documents || [];",
+                  "pm.expect(docs.length).to.eql(1);",
+                  "pm.expect(docs[0].id).to.eql(pm.environment.get('p4bcdStandaloneDocId'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents?sourceType=STANDALONE&clientId={{p4bcdClientAId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ],
+              "query": [
+                {
+                  "key": "sourceType",
+                  "value": "STANDALONE"
+                },
+                {
+                  "key": "clientId",
+                  "value": "{{p4bcdClientAId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff Workspace Document Summary (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff doc summary 200', () => { pm.response.to.have.status(200); });",
+                  "const s = pm.response.json().data.summary;",
+                  "pm.expect(s.personalWorkload).to.be.an('object');",
+                  "pm.expect(s.documents.standaloneCount).to.be.at.least(1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/documents/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "summary"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }

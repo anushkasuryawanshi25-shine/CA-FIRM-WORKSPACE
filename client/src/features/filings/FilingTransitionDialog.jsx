@@ -183,6 +183,27 @@ export function FilingTransitionDialog({
           variant="dialog"
         />
 
+        {action.toStatus === 'READY_FOR_PREPARATION' &&
+          filing.documentCollectionSummary?.hasOutstandingDocuments && (
+            <div
+              className="flex items-start gap-2 rounded-md border border-amber-200 bg-warning-soft/50 px-3 py-2 text-xs text-amber-950"
+              role="note"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-semibold">Outstanding Filing Documents Advisory</p>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {(filing.documentCollectionSummary.warnings || []).map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-amber-900">
+                  You may still proceed if you confirm manual readiness below with a clear reason.
+                </p>
+              </div>
+            </div>
+          )}
+
         {actionNoLongerValidReason && (
           <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-warning-soft/60 p-3 text-xs text-navy" role="alert">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />

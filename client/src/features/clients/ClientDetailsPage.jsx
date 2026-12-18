@@ -33,6 +33,7 @@ import { ClientEnrolledServicesSection } from '@/features/clientServices/ClientE
 import { ClientFilingsSection } from '@/features/filings/ClientFilingsSection';
 import { ClientTasksSection } from '@/features/tasks/ClientTasksSection';
 import { ClientDocumentRequestsSection } from '@/features/documentRequests/ClientDocumentRequestsSection';
+import { ClientDocumentsSection } from '@/features/documents/ClientDocumentsSection';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
@@ -601,6 +602,12 @@ export function ClientDetailsPage() {
 
       {/* Document Requests & Requirements Section (Phase 4A) */}
       <ClientDocumentRequestsSection
+        client={client}
+        role={isAdmin ? 'ADMIN' : 'STAFF'}
+      />
+
+      {/* Client Document Vault Section (Phase 4BCD) */}
+      <ClientDocumentsSection
         client={client}
         role={isAdmin ? 'ADMIN' : 'STAFF'}
       />

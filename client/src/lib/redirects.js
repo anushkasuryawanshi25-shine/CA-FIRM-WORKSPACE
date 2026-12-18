@@ -11,6 +11,7 @@ const ROLE_ALLOWED_DESTINATIONS = Object.freeze({
     '/admin/services',
     '/admin/filings',
     '/admin/document-requests',
+    '/admin/documents',
     '/admin/tasks',
     '/admin/staff',
     '/admin/users',
@@ -23,6 +24,7 @@ const ROLE_ALLOWED_DESTINATIONS = Object.freeze({
     '/staff/services',
     '/staff/filings',
     '/staff/document-requests',
+    '/staff/documents',
     '/staff/tasks',
     '/change-password',
   ]),
@@ -32,6 +34,7 @@ const ROLE_ALLOWED_DESTINATIONS = Object.freeze({
     '/client/services',
     '/client/filings',
     '/client/document-requests',
+    '/client/documents',
     '/change-password',
   ]),
 });

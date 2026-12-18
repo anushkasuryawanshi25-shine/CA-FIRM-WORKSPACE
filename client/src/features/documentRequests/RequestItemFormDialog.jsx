@@ -31,6 +31,7 @@ export function RequestItemFormDialog({
   serverError = null,
 }) {
   const isEditing = Boolean(item?.id);
+  const specsLocked = Boolean(isEditing && item?.hasDocuments);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isMandatory, setIsMandatory] = useState(true);
@@ -77,15 +78,20 @@ export function RequestItemFormDialog({
       return;
     }
 
-    const payload = {
-      expectedUpdatedAt,
-      title: title.trim(),
-      description: description.trim() ? description.trim() : null,
-      isMandatory: Boolean(isMandatory),
-      acceptedFormats,
-      maxFileSizeMb: parsedSize,
-      ...(dueDateChanged ? { dueDate: dueDate || null } : {}),
-    };
+    const payload = specsLocked
+      ? {
+          expectedUpdatedAt,
+          ...(dueDateChanged ? { dueDate: dueDate || null } : {}),
+        }
+      : {
+          expectedUpdatedAt,
+          title: title.trim(),
+          description: description.trim() ? description.trim() : null,
+          isMandatory: Boolean(isMandatory),
+          acceptedFormats,
+          maxFileSizeMb: parsedSize,
+          ...(dueDateChanged ? { dueDate: dueDate || null } : {}),
+        };
 
     await onSubmit(payload);
   };
@@ -98,9 +104,11 @@ export function RequestItemFormDialog({
         <DialogHeader>
           <DialogTitle>{isEditing ? 'Edit Document Requirement' : 'Add Document Requirement'}</DialogTitle>
           <DialogDescription>
-            {isEditing
-              ? 'Modify requirement title, file constraints, mandatory status, or deadline.'
-              : 'Append a new document requirement to this open request.'}
+            {specsLocked
+              ? 'This requirement already has uploaded evidence. Title, description, format, size, and mandatory rules are locked; only the deadline can be adjusted.'
+              : isEditing
+                ? 'Modify requirement title, file constraints, mandatory status, or deadline.'
+                : 'Append a new document requirement to this open request.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -129,6 +137,7 @@ export function RequestItemFormDialog({
             <Input
               id="req-item-title"
               value={title}
+              disabled={specsLocked}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={200}
             />
@@ -139,9 +148,10 @@ export function RequestItemFormDialog({
               id="req-item-desc"
               rows={2}
               value={description}
+              disabled={specsLocked}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={2000}
-              className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-navy"
+              className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-navy disabled:bg-slate-100 disabled:text-slate-500"
             />
           </FormField>
 
@@ -153,6 +163,7 @@ export function RequestItemFormDialog({
                 min={1}
                 max={MAX_REQUEST_FILE_SIZE_MB}
                 value={maxFileSizeMb}
+                disabled={specsLocked}
                 onChange={(e) => setMaxFileSizeMb(e.target.value)}
               />
             </FormField>
@@ -175,6 +186,7 @@ export function RequestItemFormDialog({
             <input
               type="checkbox"
               checked={isMandatory}
+              disabled={specsLocked}
               onChange={(e) => setIsMandatory(e.target.checked)}
               className="h-4 w-4 rounded border-line text-primary"
             />
@@ -192,8 +204,9 @@ export function RequestItemFormDialog({
                   <button
                     key={ext}
                     type="button"
+                    disabled={specsLocked}
                     onClick={() => setAcceptedFormats((prev) => toggleFormatInList(prev, ext))}
-                    className={`rounded px-2 py-0.5 text-[11px] font-mono uppercase border transition ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-mono uppercase border transition disabled:opacity-60 ${
                       active
                         ? 'border-primary bg-indigo-50 text-primary font-semibold'
                         : 'border-line bg-slate-50 text-slate-500 hover:text-navy'

@@ -117,13 +117,72 @@ export function createCookieHttpClient(baseUrl) {
     return { status: res.status, body: json };
   }
 
-  return {
-    get: (p) => requestJson('GET', p),
-    post: (p, b) => requestJson('POST', p, b),
-    patch: (p, b) => requestJson('PATCH', p, b),
-    put: (p, b) => requestJson('PUT', p, b),
-    delete: (p) => requestJson('DELETE', p),
-  };
+    async function requestMultipart(urlPath, { fields = {}, file = null } = {}) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) {
+        if (v !== undefined && v !== null) {
+          form.append(k, String(v));
+        }
+      }
+      if (file) {
+        const blob = new Blob([file.buffer], { type: file.mimeType || 'application/octet-stream' });
+        form.append(file.fieldName || 'file', blob, file.fileName);
+      }
+
+      const headers = {
+        Origin: originHeader,
+      };
+      const cookieHeader = buildCookieHeader();
+      if (cookieHeader) headers.Cookie = cookieHeader;
+      const csrfToken = cookies.get(env.CSRF_COOKIE_NAME);
+      if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+
+      const res = await fetch(`${baseUrl}${urlPath}`, {
+        method: 'POST',
+        headers,
+        body: form,
+      });
+
+      absorbCookies(res.headers);
+      const text = await res.text();
+      let json = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = { rawText: text };
+      }
+      return { status: res.status, body: json };
+    }
+
+    async function requestBinary(urlPath) {
+      const headers = {
+        Origin: originHeader,
+      };
+      const cookieHeader = buildCookieHeader();
+      if (cookieHeader) headers.Cookie = cookieHeader;
+
+      const res = await fetch(`${baseUrl}${urlPath}`, {
+        method: 'GET',
+        headers,
+      });
+      absorbCookies(res.headers);
+      const arrayBuf = await res.arrayBuffer();
+      return {
+        status: res.status,
+        headers: res.headers,
+        buffer: Buffer.from(arrayBuf),
+      };
+    }
+
+    return {
+      get: (p) => requestJson('GET', p),
+      post: (p, b) => requestJson('POST', p, b),
+      patch: (p, b) => requestJson('PATCH', p, b),
+      put: (p, b) => requestJson('PUT', p, b),
+      delete: (p, b) => requestJson('DELETE', p, b),
+      postMultipart: (p, opts) => requestMultipart(p, opts),
+      getBinary: (p) => requestBinary(p),
+    };
 }
 
 /**
@@ -301,12 +360,58 @@ export async function cleanupTempTestFixtures(
     trackedRequestItemIds = reqItems.map((ri) => ri.id);
   }
 
+  let trackedDocumentIds = [];
+  if (clientIds.length > 0 || trackedFilingIds.length > 0 || trackedRequestItemIds.length > 0 || userIds.length > 0) {
+    const docs = await prisma.document.findMany({
+      where: {
+        OR: [
+          ...(clientIds.length > 0 ? [{ clientId: { in: clientIds } }] : []),
+          ...(trackedFilingIds.length > 0 ? [{ filingId: { in: trackedFilingIds } }] : []),
+          ...(trackedRequestItemIds.length > 0 ? [{ requestItemId: { in: trackedRequestItemIds } }] : []),
+          ...(userIds.length > 0 ? [{ createdById: { in: userIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    trackedDocumentIds = docs.map((d) => d.id);
+  }
+
+  let trackedVersionIds = [];
+  let trackedReviewIds = [];
+  if (trackedDocumentIds.length > 0 || trackedRequestItemIds.length > 0 || userIds.length > 0) {
+    const vers = await prisma.documentVersion.findMany({
+      where: {
+        OR: [
+          ...(trackedDocumentIds.length > 0 ? [{ documentId: { in: trackedDocumentIds } }] : []),
+          ...(userIds.length > 0 ? [{ uploadedById: { in: userIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    trackedVersionIds = vers.map((v) => v.id);
+
+    const revs = await prisma.documentReview.findMany({
+      where: {
+        OR: [
+          ...(trackedRequestItemIds.length > 0 ? [{ requestItemId: { in: trackedRequestItemIds } }] : []),
+          ...(trackedVersionIds.length > 0 ? [{ documentVersionId: { in: trackedVersionIds } }] : []),
+          ...(userIds.length > 0 ? [{ reviewerId: { in: userIds } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    trackedReviewIds = revs.map((rv) => rv.id);
+  }
+
   const allAuditTargets = [
     ...entityIds,
     ...itemIds,
     ...trackedFilingIds,
     ...trackedDocReqIds,
     ...trackedRequestItemIds,
+    ...trackedDocumentIds,
+    ...trackedVersionIds,
+    ...trackedReviewIds,
     ...trackedTaskIds,
     ...trackedAssignmentIds,
     ...staffProfileIds,
@@ -321,6 +426,24 @@ export async function cleanupTempTestFixtures(
           ...(userIds.length > 0 ? [{ actorUserId: { in: userIds } }] : []),
         ],
       },
+    });
+  }
+
+  if (trackedReviewIds.length > 0) {
+    await prisma.documentReview.deleteMany({
+      where: { id: { in: trackedReviewIds } },
+    });
+  }
+
+  if (trackedVersionIds.length > 0) {
+    await prisma.documentVersion.deleteMany({
+      where: { id: { in: trackedVersionIds } },
+    });
+  }
+
+  if (trackedDocumentIds.length > 0) {
+    await prisma.document.deleteMany({
+      where: { id: { in: trackedDocumentIds } },
     });
   }
 

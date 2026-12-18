@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, KeyRound, ListTodo, LogOut, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Activity, Briefcase, Building2, ClipboardCheck, FileCheck2, FolderArchive, FolderOpen, KeyRound, ListTodo, LogOut, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/AuthContext';
+import { WorkspaceDocumentSummaryCard } from '@/features/documents/WorkspaceDocumentSummaryCard';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -75,6 +76,18 @@ export function WorkspaceHomePage() {
                 </Link>
               </Button>
               <Button asChild variant="outline" size="md">
+                <Link to="/admin/document-requests">
+                  <FolderOpen className="h-4 w-4 text-teal" aria-hidden="true" />
+                  Document Requests
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
+                <Link to="/admin/documents">
+                  <FolderArchive className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Document Vault
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
                 <Link to="/admin/tasks">
                   <ListTodo className="h-4 w-4 text-teal" aria-hidden="true" />
                   Tasks
@@ -121,6 +134,18 @@ export function WorkspaceHomePage() {
                 </Link>
               </Button>
               <Button asChild variant="outline" size="md">
+                <Link to="/staff/document-requests">
+                  <FolderOpen className="h-4 w-4 text-teal" aria-hidden="true" />
+                  Document Requests
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
+                <Link to="/staff/documents">
+                  <FolderArchive className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Document Vault
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="md">
                 <Link to="/staff/tasks">
                   <ListTodo className="h-4 w-4 text-teal" aria-hidden="true" />
                   Tasks
@@ -134,6 +159,8 @@ export function WorkspaceHomePage() {
           </Button>
         </div>
       </div>
+
+      <WorkspaceDocumentSummaryCard role={user?.role} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>

@@ -18,6 +18,7 @@ server/storage/*
 !server/storage/acknowledgements/
 server/storage/documents/*
 server/storage/acknowledgements/*
+server/storage/tmp/
 !server/storage/documents/.gitkeep
 !server/storage/acknowledgements/.gitkeep
 

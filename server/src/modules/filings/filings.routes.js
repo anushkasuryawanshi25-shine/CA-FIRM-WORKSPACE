@@ -23,6 +23,7 @@ import {
 } from './filings.controller.js';
 import { nestedFilingTasksRouter } from '../tasks/tasks.routes.js';
 import { nestedFilingDocumentRequestsRouter } from '../documentRequests/documentRequests.routes.js';
+import { nestedFilingDocumentsRouter } from '../documents/documents.routes.js';
 
 // Mounted at /api/v1/filings
 const router = Router();
@@ -78,6 +79,9 @@ router.use('/:filingId/tasks', nestedFilingTasksRouter);
 
 // Filing-scoped document requests (Phase 4A)
 router.use('/:filingId/document-requests', nestedFilingDocumentRequestsRouter);
+
+// Filing-scoped documents (Phase 4BCD)
+router.use('/:filingId/documents', nestedFilingDocumentsRouter);
 
 export default router;
 

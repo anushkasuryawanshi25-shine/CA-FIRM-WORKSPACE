@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Link } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
 import { describe, it, expect, vi } from 'vitest';
 import { Button } from '../src/components/ui/Button.jsx';
@@ -99,10 +100,13 @@ describe('Admin Workspace & ErrorBoundary Regression Tests', () => {
       logoutAll: vi.fn(),
     });
 
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={['/admin']}>
-        <WorkspaceHomePage />
-      </MemoryRouter>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/admin']}>
+          <WorkspaceHomePage />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
 
     expect(html).toContain('Administrator / CA Workspace');

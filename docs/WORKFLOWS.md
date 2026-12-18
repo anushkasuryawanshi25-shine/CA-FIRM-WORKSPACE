@@ -16,9 +16,10 @@ Legend: **Full** = all firm records | **Assigned** = only assigned clients/tasks
 | Transition Filing: Preparation & Review Submit (`CREATED` ↔ `AWAITING_DOCUMENTS` → `READY_FOR_PREPARATION` → `IN_PREPARATION` → `UNDER_CA_REVIEW`, `CORRECTION_REQUIRED` → `IN_PREPARATION` / `AWAITING_DOCUMENTS`, Prep-Stage `ON_HOLD` & Resume) | Full | Responsible assigned filings on active clients (`STAFF` cannot resume `ON_HOLD` from `UNDER_CA_REVIEW` or `READY_TO_FILE`) | None |
 | Transition Filing: CA Approval, Correction Request, External Filing & Completion (`UNDER_CA_REVIEW` → `READY_TO_FILE` / `CORRECTION_REQUIRED`, `READY_TO_FILE` → `FILED` / `CORRECTION_REQUIRED`, `FILED` → `COMPLETED`) | Full (Admin-only CA & filing sign-off; explicit `filedAt` manual confirmation on `READY_TO_FILE -> FILED`) | None (Admin-only CA approval & external submission checkpoints) | None |
 | Cancel / Reopen Filing | Full (`CANCELLED` from non-filed active/hold states; `CANCELLED -> CREATED` reopen when operational) | None | None |
-| Create/Manage Document Requests | Full | Assigned | View Own |
-| Upload Documents (Portal) | Full (Staff/Admin on behalf) | Assigned (Offline on behalf) | Own |
-| Review Document Items (`Accept` / `Reject`) | Full | Assigned | None |
+| Create/Manage Document Requests | Full (monitor, `FILING_SYNC_RECOVERY` / General reassign, exceptional cancel; routine create/edit/complete denied `403`) | Assigned (author General/self-assigned Filing requests, mutate items, explicit completion/waiver, cancel) | View Own (redacted DTO) |
+| Upload Documents (Portal / Item Fulfillment) | None (`403` — governance separation) | Responsible Assigned `STAFF` (`STAFF_OFFLINE_UPLOAD` on behalf) | Own (`CLIENT_PORTAL` on `REQUESTED` / `CORRECTION_REQUIRED` items) |
+| Upload Standalone Vault Docs & Versions | Read-only Vault & Download (`POST` denied `403`) | Assigned `STAFF` (`POST /documents`, `POST /documents/:id/versions`) | Read & Download Own Redacted Vault Docs (`POST` denied `403`) |
+| Review Document Items (`Accept` / `Reject`) | None (`403` — separated governance) | Responsible Assigned `STAFF` (`UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED`) | None |
 | Manage Tasks | Full (firm-wide CRUD, assignment, lifecycle, reopen, closed-parent cleanup) | Assigned active clients (`MY_TASKS` / accessible clients; self-assigned create; edit/transition own assigned tasks while filing editable; cancel only when creator & assignee; no reopen) | None (`403` across all routes) |
 | View Compliance Calendar | Full | Assigned | Own Deadlines |
 | Comments (`CLIENT_VISIBLE`) | Full | Assigned | Own |
@@ -100,11 +101,12 @@ Every transition executes inside a `Serializable` `prisma.$transaction` with `FO
 
 ---
 
-## 3. Document Request & Verification Workflow *(Phase 4A Requests Implemented; Phases 4B–4C Uploads, Storage & Review Planned)*
+## 3. Document Request, Upload, Verification & Vault Workflow *(Complete — Phases 4A & 4BCD)*
 
 ### 3.1 Request & Item States (`DocumentRequest` / `RequestItem`)
-- **DocumentRequest Statuses**: `OPEN` → `PARTIALLY_SUBMITTED` → `UNDER_REVIEW` → `COMPLETED` | `CANCELLED` (Phase 4A creates and manages `OPEN` and `CANCELLED` lifecycles; submission/review transitions arrive in Phases 4B–4C).
-- **Item-Level State Machine *(Initial `REQUESTED` Snapshot in Phase 4A; Uploads & Reviews Planned Phases 4B–4C)***:
+- **DocumentRequest Statuses**: `OPEN` → `PARTIALLY_SUBMITTED` → `UNDER_REVIEW` → `COMPLETED` | `CANCELLED`
+  - Auto-transitions across `OPEN` / `PARTIALLY_SUBMITTED` / `UNDER_REVIEW` on every upload/review, moves to `COMPLETED` automatically (`AUTO`) when every item reaches `ACCEPTED`, or closes via `EXPLICIT_STAFF` completion (`POST .../complete`) once all mandatory items are `ACCEPTED` and zero reviews remain pending (waiving remaining optional items into `waiverDetails`).
+- **Item-Level State Machine**:
   `REQUESTED` → `SUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
   `CORRECTION_REQUIRED` → `RESUBMITTED` → `UNDER_REVIEW` → `ACCEPTED` or `CORRECTION_REQUIRED`
 
@@ -119,12 +121,12 @@ Every transition executes inside a `Serializable` `prisma.$transaction` with `FO
    - `ADMIN` retains firm-wide monitoring, `CLIENT_GENERAL` staff reassignment, controlled `FILING_SYNC_RECOVERY` (**Sync to Filing Assignee** when drifted), and exceptional `OPEN` cancellation (only when client `INACTIVE`, parent filing closed, or zero eligible active staff exist). Non-`ADMIN` missing/unauthorized lookups return uniform `403`; `CLIENT` DTOs strip staff identities, checklist metadata, recovery flags, and audit history.
 3. **Active vs. Historical Requirement Counts *(Implemented — Phase 4A)***:
    - Directory and contextual Client/Filing `counts` (`totalRequirements`, `mandatoryRequirements`, `optionalRequirements`, `overdueRequirements`) sum items strictly from non-terminal requests (`OPEN`, `PARTIALLY_SUBMITTED`, `UNDER_REVIEW`), excluding `CANCELLED` and `COMPLETED` requests while preserving `counts.total`, `counts.cancelled`, `counts.completed`, per-request `itemsSummary`, and full audit history.
-4. **Client Portal Upload *(Planned — Phase 4B)***:
-   - `CLIENT` uploads a file to a `REQUESTED` or `CORRECTION_REQUIRED` item; server validates MIME/magic bytes, enforces `maxFileSizeMb` & `acceptedFormats`, computes SHA-256 hash, stores privately with UUID key, creates `Document` + `DocumentVersion`, and transitions item to `SUBMITTED` or `RESUBMITTED`.
-5. **Offline Staff Upload *(Planned — Phase 4B)***:
-   - Authorized `STAFF` or `ADMIN` uploads a document received offline on behalf of a client (`uploadSource = 'STAFF_OFFLINE_UPLOAD'`), preserving full provenance.
-6. **Item Review & Version Preservation *(Planned — Phase 4C)***:
-   - `STAFF` or `ADMIN` reviews submitted versions (`UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED` with required rejection reason) while retaining all prior `DocumentVersion` files immutably.
+4. **Client Portal Upload & Staff Offline Upload *(Implemented — Phase 4BCD)***:
+   - Linked `CLIENT` (`CLIENT_PORTAL`) or responsible `STAFF` (`STAFF_OFFLINE_UPLOAD`) uploads a file to a `REQUESTED` or `CORRECTION_REQUIRED` item while the parent client is active and any parent filing is not `ON_HOLD`, `COMPLETED`, or `CANCELLED`.
+   - Server pre-authorizes actor & target state before streaming to temp storage, validates extension against per-item `acceptedFormats` & executable blacklist, verifies compatible MIME + magic-byte / OOXML bounds (`scanStagedFileHook()` returns `NOT_SCANNED_AV_NOT_CONFIGURED` until Phase 8 AV setup), computes SHA-256 hash & per-client duplicate flag (`isDuplicateHash`), promotes atomically into private UUID storage, creates or increments `DocumentVersion` (`1..N`), transitions item to `SUBMITTED` or `RESUBMITTED`, and cleans up physical files cleanly on DB errors.
+5. **Item Review, Immutable Versions, Collection Completion & Advisories *(Implemented — Phase 4BCD)***:
+   - Responsible `STAFF` reviews the active version (`UNDER_REVIEW`, `ACCEPTED`, or `CORRECTION_REQUIRED` with `remarks >= 5` chars) under `expectedVersionId` + `expectedItemUpdatedAt` locks while preserving every superseded `DocumentVersion` file for audit & download (`GET /documents/:id/versions/:versionId/download`).
+   - Standalone Vault uploads (`POST /documents`, `POST /documents/:id/versions`) store non-request client/filing documents cleanly (`409` blocks bypassing request item workflows via `/versions`), while `computeFilingDocumentAdvisory` surfaces live non-blocking mandatory-item warnings on `FilingDetailsPage` and `FilingTransitionDialog` without blocking filing stage changes.
 
 ---
 
