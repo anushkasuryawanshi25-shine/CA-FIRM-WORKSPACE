@@ -1,19 +1,16 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ROLE_DEFAULT_HOME } from '@/lib/redirects';
+import { BrandMark } from '@/components/common/BrandMark';
 import { LoadingState } from '@/components/common/FeedbackStates';
 
 function SessionInitScreen() {
   return (
     <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4">
       <div className="w-full max-w-md space-y-4">
-        <div className="flex items-center justify-center gap-2.5 text-navy">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-white">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <span className="font-display text-base font-bold tracking-tight">CA Practice Hub</span>
+        <div className="flex justify-center">
+          <BrandMark tone="light" size="md" />
         </div>
         <LoadingState rows={3} />
         <p className="text-center text-xs text-slate-500">Verifying workspace session...</p>

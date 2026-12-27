@@ -1029,13 +1029,13 @@ describe('Phase 3B Batch 3 Part 5 — Frontend Filing Management & State Machine
     expect(document.body.textContent).not.toContain('Confirm Confirm');
     mDetails.unmount();
 
-    // Dashboard descriptions accurately reflect active Services & Filings for ADMIN, STAFF, and CLIENT
+    // Dashboard descriptions accurately reflect active workflows through Phase 4 for ADMIN, STAFF, and CLIENT
     const mHomeAdmin = mountApp(<WorkspaceHomePage />);
     mounted.push(mHomeAdmin);
     await flushUi();
     expect(mHomeAdmin.container.textContent).toContain('filing lifecycle workflows');
-    expect(mHomeAdmin.container.textContent).toContain('internal task tracking are active');
-    expect(mHomeAdmin.container.textContent).not.toContain('Services, Filings, and Document workflows will be added');
+    expect(mHomeAdmin.container.textContent).toContain('document collection, verification, and vault workflows are active');
+    expect(mHomeAdmin.container.textContent).not.toContain('will be added in subsequent phases');
     mHomeAdmin.unmount();
 
     mockUseAuth.mockReturnValue({
@@ -1044,7 +1044,7 @@ describe('Phase 3B Batch 3 Part 5 — Frontend Filing Management & State Machine
     const mHomeClient = mountApp(<ClientPortalHomePage />);
     mounted.push(mHomeClient);
     await flushUi();
-    expect(mHomeClient.container.textContent).toContain('enrolled services, and compliance filing timelines');
-    expect(mHomeClient.container.textContent).not.toContain('and filing tracking views will appear here in subsequent phases');
+    expect(mHomeClient.container.textContent).toContain('enrolled services, compliance filing statuses');
+    expect(mHomeClient.container.textContent).not.toContain('subsequent phases');
   });
 });

@@ -3,10 +3,11 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { resetPasswordRequest, validateResetTokenRequest } from '@/api/auth.api';
 import { useAuth } from '@/features/auth/AuthContext';
+import { BrandMark } from '@/components/common/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -115,19 +116,11 @@ export function ResetPasswordPage() {
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4 py-10">
-      <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
-          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="font-display text-base font-bold text-navy tracking-tight">CA Practice Hub</p>
-          <p className="text-xs text-slate-500">Password Recovery</p>
-        </div>
-      </div>
+      <BrandMark tone="light" size="md" className="mb-6" />
 
-      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6 sm:p-8 shadow-card">
+      <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 sm:p-8 shadow-card">
         {checking ? (
-          <LoadingState rows={3} className="border-0 p-0" />
+          <LoadingState rows={3} className="border-0 p-0 shadow-none" />
         ) : checkError ? (
           <ErrorState title="Verification Error" message={checkError} onRetry={verifyToken} />
         ) : completed ? (
@@ -135,8 +128,8 @@ export function ResetPasswordPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success">
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h1 className="font-display text-xl font-bold text-navy">Password Updated</h1>
-            <p className="text-sm text-slate-600">
+            <h1 className="font-display text-2xl font-bold text-navy">Password Updated</h1>
+            <p className="text-[15px] leading-relaxed text-body">
               Your password has been reset and all previous active sessions have been signed out.
             </p>
             <Button asChild variant="primary" size="lg" className="w-full">
@@ -150,9 +143,9 @@ export function ResetPasswordPage() {
             </div>
             <div>
               <StatusBadge variant="danger">{tokenInfo?.status || 'INVALID'}</StatusBadge>
-              <h1 className="mt-3 font-display text-xl font-bold text-navy">Reset Link Unavailable</h1>
+              <h1 className="mt-3 font-display text-2xl font-bold text-navy">Reset Link Unavailable</h1>
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="text-[15px] leading-relaxed text-body">
               {tokenInfo?.message || 'This password reset link is invalid or has expired.'}
             </p>
             <div className="flex flex-col gap-2">
@@ -167,7 +160,7 @@ export function ResetPasswordPage() {
         ) : (
           <>
             <div className="mb-5">
-              <h1 className="font-display text-xl font-bold tracking-tight text-navy">Set New Password</h1>
+              <h1 className="font-display text-2xl font-bold tracking-tight text-navy">Set New Password</h1>
               <p className="mt-1.5 text-sm text-slate-500">
                 Resetting password for{' '}
                 <span className="font-medium text-navy">{tokenInfo.account?.fullName}</span> (

@@ -16,30 +16,30 @@
 |---|---|---|
 | `primary` | `#4F46E5` | Primary CTA buttons, active navigation indicators, key interactive focus rings |
 | `primary-hover` | `#4338CA` | Primary button hover state |
-| `navy` | `#0F172A` | Headings, deep sidebar/header accents, high-contrast primary text |
+| `navy` | `#0F172A` | Headings, high-contrast primary text |
+| `sidebar` | `#111827` | Unified dark-navy navigation sidebar & split-screen login panel background (`#1E293B` hover, `#334155` divider) |
 | `teal` | `#0D9488` | Secondary accent, verification badges, readiness highlights |
 | `background` | `#F8FAFC` | Application canvas background |
 | `surface` | `#FFFFFF` | Cards, tables, modals, drawers, inputs |
-| `border` | `#E2E8F0` | 1px hairlines, table dividers, card borders |
-| `muted-text` | `#64748B` | Secondary labels, table captions, metadata timestamps |
+| `border` | `#CBD5E1` / `#E2E8F0` | Visible input/card borders (`#CBD5E1`) and subtle table dividers (`#E2E8F0`) |
+| `muted-text` | `#475569` | Secondary labels, table captions, metadata timestamps (lifted for WCAG AA light-surface readability) |
 | `body-text` | `#334155` | Standard body copy |
-| `success` | `#16A34A` | Accepted documents, `Completed` / `Filed` states, low risk |
-| `warning` | `#D97706` | `Awaiting Documents`, `Under CA Review`, `Medium` delay risk, due soon |
+| `success` | `#047857` / `#16A34A` | Accepted documents, `Completed` / `Filed` states, low risk |
+| `warning` | `#B45309` / `#D97706` | `Awaiting Documents`, `Under CA Review`, `Medium` delay risk, due soon |
 | `danger` | `#DC2626` | `Correction Required`, overdue deadlines, `Critical` risk, destructive actions |
 
 ### 2.2 Typography
-- **Display & Headings**: `'Manrope', sans-serif` (weights `600`, `700`) — tight tracking (`-0.02em` on page titles).
-- **Body & UI**: `'Inter', sans-serif` (weights `400`, `500`, `600`).
+- **Unified Font Family**: `'Inter', system-ui, -apple-system, sans-serif` (weights `400`, `500`, `600`, `700`) across UI copy and headings (`main h1` / `main h2` tight tracking `-0.02em`).
 - **Tabular Numerals**: `font-variant-numeric: tabular-nums` on all dates, counts, PAN/GSTIN identifiers, filing readiness scores, and table metrics.
 
 | Scale | Font | Size / Line-Height | Weight | Usage |
 |---|---|---|---|---|
-| Page Title | Manrope | `24px / 32px` | `700` | Top-level page headers |
-| Section Title | Manrope | `18px / 26px` | `600` | Card & workspace section headers |
-| Card Title | Manrope | `15px / 22px` | `600` | Panel & table headings |
-| Body | Inter | `14px / 20px` | `400` | Standard paragraphs, descriptions |
-| Compact / Table | Inter | `13px / 18px` | `400–500` | Data table cells, form helper text |
-| Micro Label | Inter | `11px / 16px` | `600` | Uppercase table column headers, status chips |
+| Page Title | Inter | `26px–29px` / `1.2` | `600–700` | Workspace & page headers (paired with compact `"Workspace Overview"` eyebrow where applicable) |
+| Section Title | Inter | `18px–20px` / `26px` | `600` | Workspace bar & section headers |
+| Card Title | Inter | `15px–16px` / `22px` | `600` | Panel & table headings |
+| Body | Inter | `14px–15px` / `20px` | `400` | Standard paragraphs, descriptions |
+| Compact / Table | Inter | `13px–14px` / `18px` | `400–500` | Data table cells, form helper text |
+| Micro Label | Inter | `11px–12px` / `16px` | `600` | Uppercase table column headers, status chips |
 
 ### 2.3 Spacing, Radius & Elevation
 - **Spacing Scale**: `4px` base grid (`4, 8, 12, 16, 20, 24, 32, 48px`). Standard card padding `20px–24px`; section gap `24px`.
@@ -50,7 +50,7 @@
 ---
 
 ## 3. Core Reusable Components (Selective shadcn/ui + Custom)
-- **Layout Primitives**: `AppShell` (responsive 240px collapsible sidebar + 60px sticky topbar), `ClientShell` (clean top-nav + focused container `max-w-5xl` for zero clutter).
+- **Layout Primitives**: Unified `WorkspaceShell` (`client/src/layouts/WorkspaceShell.jsx`: fixed dark-navy `#111827` `276px` sidebar with independent scroll + persistent `64px` top header + independent `<main>` scroll) shared across **ADMIN**, **STAFF**, and **CLIENT** roles (`ClientShell.jsx` delegates directly to `WorkspaceShell`), paired with compact `DashboardHeader` (`"Workspace Overview"` eyebrow) and `BrandMark` (`CA Nexus` — *"One Platform. Connected Practice"*).
 - **Feedback & States**:
   - `LoadingState` (table/card skeleton matching layout geometry, never bare spinner walls)
   - `EmptyState` (Lucide icon, concise explanation, primary next-step action if applicable)

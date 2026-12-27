@@ -48,7 +48,7 @@ export function TaskToolbar({
       {/* Row 1: Persistent search input + Search button + Primary dropdowns */}
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" aria-hidden="true" />
           <Input
             ref={searchInputRef}
             aria-label="Search tasks"
@@ -64,10 +64,10 @@ export function TaskToolbar({
                 filters.clearSearch();
                 searchInputRef?.current?.focus();
               }}
-              className="absolute right-2.5 top-2.5 rounded p-0.5 text-slate-400 hover:text-navy"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-secondary hover:text-navy"
               aria-label="Clear search"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>

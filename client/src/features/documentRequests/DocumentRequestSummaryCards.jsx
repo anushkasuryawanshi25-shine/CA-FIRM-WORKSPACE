@@ -10,65 +10,67 @@ export function DocumentRequestSummaryCards({ counts, role = 'STAFF', scopeLabel
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-medium uppercase tracking-wide">Total Requests</span>
-            <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span className="font-semibold uppercase tracking-wide">Total Requests</span>
+            <FileText className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-navy tabular-nums">{counts?.total ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">{scopeLabel}</p>
+          <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
+            {counts?.total ?? 0}
+          </p>
+          <p className="mt-1.5 text-[13px] leading-snug text-secondary">{scopeLabel}</p>
         </CardContent>
       </Card>
 
       <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-medium uppercase tracking-wide">Active / Overdue</span>
-            <FolderClock className="h-4 w-4 text-warning" aria-hidden="true" />
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span className="font-semibold uppercase tracking-wide">Active / Overdue</span>
+            <FolderClock className="h-[18px] w-[18px] text-warning" aria-hidden="true" />
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-navy tabular-nums">
+          <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
             {activeRequests}
             <span className="ml-2 text-sm font-semibold text-danger">
               ({counts?.overdue ?? 0} overdue)
             </span>
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-[13px] leading-snug text-secondary">
             {counts?.open ?? 0} open • {counts?.partiallySubmitted ?? 0} partial • {counts?.underReview ?? 0} in review • {counts?.completed ?? 0} completed • {counts?.cancelled ?? 0} cancelled
           </p>
         </CardContent>
       </Card>
 
       <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-medium uppercase tracking-wide">Active Requirements</span>
-            <CheckSquare className="h-4 w-4 text-teal" aria-hidden="true" />
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span className="font-semibold uppercase tracking-wide">Active Requirements</span>
+            <CheckSquare className="h-[18px] w-[18px] text-teal" aria-hidden="true" />
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-navy tabular-nums">
+          <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
             {counts?.totalRequirements ?? 0}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-[13px] leading-snug text-secondary">
             {counts?.mandatoryRequirements ?? 0} mandatory • {counts?.optionalRequirements ?? 0} optional
           </p>
         </CardContent>
       </Card>
 
       <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-medium uppercase tracking-wide">
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between text-xs text-secondary">
+            <span className="font-semibold uppercase tracking-wide">
               {isClient ? 'Overdue Items' : 'Recovery Needed'}
             </span>
             {isClient ? (
-              <AlertTriangle className="h-4 w-4 text-danger" aria-hidden="true" />
+              <AlertTriangle className="h-[18px] w-[18px] text-danger" aria-hidden="true" />
             ) : (
-              <UserCog className="h-4 w-4 text-amber-600" aria-hidden="true" />
+              <UserCog className="h-[18px] w-[18px] text-warning" aria-hidden="true" />
             )}
           </div>
-          <p className="mt-2 font-display text-2xl font-bold text-navy tabular-nums">
+          <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
             {isClient ? counts?.overdueRequirements ?? 0 : counts?.assignmentRequired ?? 0}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-[13px] leading-snug text-secondary">
             {isClient
               ? 'Active requirements past effective due date'
               : 'Active requests missing eligible Staff ownership'}

@@ -34,7 +34,7 @@ export function WorkspaceDocumentSummaryCard({ role = 'CLIENT' }) {
   if (summaryQuery.isLoading) {
     return (
       <Card>
-        <CardContent className="p-4">
+        <CardContent className="p-5">
           <LoadingState rows={2} />
         </CardContent>
       </Card>
@@ -59,7 +59,7 @@ export function WorkspaceDocumentSummaryCard({ role = 'CLIENT' }) {
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle className="flex items-center gap-2">
-            <FolderArchive className="h-4 w-4 text-primary" aria-hidden="true" />
+            <FolderArchive className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
             {isAdmin
               ? 'Firm Document & Collection Overview'
               : isStaff
@@ -75,16 +75,16 @@ export function WorkspaceDocumentSummaryCard({ role = 'CLIENT' }) {
           </CardDescription>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button asChild variant="outline" size="md">
             <Link to={reqPath}>
-              <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <FolderOpen className="h-4 w-4 text-primary" aria-hidden="true" />
               Document Requests
             </Link>
           </Button>
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="outline" size="md">
             <Link to={docPath}>
-              <FolderArchive className="h-3.5 w-3.5" aria-hidden="true" />
+              <FolderArchive className="h-4 w-4 text-primary" aria-hidden="true" />
               Document Vault
             </Link>
           </Button>
@@ -92,130 +92,132 @@ export function WorkspaceDocumentSummaryCard({ role = 'CLIENT' }) {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {isStaff && s.personalWorkload ? (
             <>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <Clock className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-secondary">
+                  <Clock className="h-4 w-4 text-teal" aria-hidden="true" />
                   My Pending Reviews
                 </p>
-                <p className="mt-1 font-display text-xl font-bold text-teal tabular-nums">
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-teal tabular-nums">
                   {s.personalWorkload.pendingReviewItems}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   Across {s.personalWorkload.activeRequests} owned active requests
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <AlertTriangle className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-secondary">
+                  <AlertTriangle className="h-4 w-4 text-danger" aria-hidden="true" />
                   My Awaiting Corrections
                 </p>
-                <p className="mt-1 font-display text-xl font-bold text-danger tabular-nums">
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-danger tabular-nums">
                   {s.personalWorkload.correctionRequiredItems}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.personalWorkload.overdueRequirements} overdue items owned
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
                   Accessible Vault Documents
                 </p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
                   {s.documents?.logicalCount || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.documents?.totalVersions || 0} versions ({s.documents?.standaloneCount || 0} standalone)
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <FileCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-secondary">
+                  <FileCheck className="h-4 w-4 text-success" aria-hidden="true" />
                   Active Mandatory Open
                 </p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
                   {s.activeRequirements?.mandatoryOutstanding || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.requests?.completed || 0} completed requests total
                 </p>
               </div>
             </>
           ) : isAdmin ? (
             <>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Active Requests</p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Active Requests</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
                   {s.requests?.active || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.requests?.completed || 0} completed • {s.requests?.cancelled || 0} cancelled
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pending Staff Review</p>
-                <p className="mt-1 font-display text-xl font-bold text-teal tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Pending Staff Review</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-teal tabular-nums">
                   {s.activeRequirements?.pendingVerification || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.activeRequirements?.correctionRequired || 0} correction required
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Mandatory Outstanding</p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Mandatory Outstanding</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
                   {s.activeRequirements?.mandatoryOutstanding || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.activeRequirements?.overdue || 0} overdue active items
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Firm Document Vault</p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Firm Document Vault</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
                   {s.documents?.logicalCount || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.documents?.totalVersions || 0} versions • {s.governance?.assignmentAttentionCount || 0} recovery alerts
                 </p>
               </div>
             </>
           ) : (
             <>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Uploads Needed</p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">{actionNeeded}</p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Uploads Needed</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
+                  {actionNeeded}
+                </p>
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   Across {s.requests?.active || 0} active requests
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Correction Required</p>
-                <p className="mt-1 font-display text-xl font-bold text-danger tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Correction Required</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-danger tabular-nums">
                   {s.activeRequirements?.correctionRequired || 0}
                 </p>
-                <p className="text-[11px] text-slate-500">Re-upload with instructions</p>
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary">Re-upload with instructions</p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Under CA Review</p>
-                <p className="mt-1 font-display text-xl font-bold text-teal tabular-nums">
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Under CA Review</p>
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-teal tabular-nums">
                   {s.activeRequirements?.pendingVerification || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.activeRequirements?.accepted || 0} accepted in active requests
                 </p>
               </div>
-              <div className="rounded-md border border-line bg-slate-50/70 p-3">
-                <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <div className="rounded-lg border border-line bg-slate-50/90 p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-secondary">
+                  <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
                   Stored Documents
                 </p>
-                <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">
+                <p className="mt-2 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
                   {s.documents?.logicalCount || 0}
                 </p>
-                <p className="text-[11px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-snug text-secondary tabular-nums">
                   {s.requests?.completed || 0} completed requests
                 </p>
               </div>
@@ -224,8 +226,8 @@ export function WorkspaceDocumentSummaryCard({ role = 'CLIENT' }) {
         </div>
 
         {isAdmin && (s.governance?.assignmentAttentionCount || 0) > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-warning/40 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <span className="flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-warning-soft px-4 py-2.5 text-sm text-warning">
+            <span className="flex items-center gap-2 font-medium">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
               {s.governance.assignmentAttentionCount} active document request(s) require staff assignment recovery.
             </span>

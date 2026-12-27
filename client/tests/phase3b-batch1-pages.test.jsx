@@ -50,9 +50,12 @@ describe('Phase 3B Batch 1 Frontend Regression Tests', () => {
       </MemoryRouter>
     );
     expect(adminShell).toContain('href="/admin/services"');
+    expect(adminShell).toContain('Administrator / CA Workspace');
+    expect(adminShell).toContain('Services &amp; Checklists');
 
     const adminHome = renderWithQueryClient(<WorkspaceHomePage />);
-    expect(adminHome).toContain('href="/admin/services"');
+    expect(adminHome).toContain('Welcome back, Partner Admin');
+    expect(adminHome).not.toContain('href="/admin/services"');
 
     mockUseAuth.mockReturnValue({
       user: { id: 'staff-1', fullName: 'Audit Staff', email: 'staff@firm.test', role: 'STAFF', status: 'ACTIVE' },
@@ -253,7 +256,7 @@ describe('Phase 3B Batch 1 Frontend Regression Tests', () => {
     expect(adminHtml).toContain('Active</span>');
     expect(adminHtml).toContain('Inactive</span>');
     expect(adminHtml).toContain('bg-indigo-50');
-    expect(adminHtml).toContain('bg-teal-light/60');
+    expect(adminHtml).toContain('bg-teal-light/80');
     expect(adminHtml).toContain('bg-success-soft');
 
     // Checklist Templates tab badge rendering

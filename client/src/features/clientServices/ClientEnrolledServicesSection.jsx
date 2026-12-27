@@ -232,7 +232,7 @@ export function ClientEnrolledServicesSection({ client, isAdmin, basePath = '/ad
         >
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
             <div className="relative min-w-0 sm:col-span-2 lg:col-span-5">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" aria-hidden="true" />
               <Input
                 ref={searchInputRef}
                 aria-label="Search client enrolled services"

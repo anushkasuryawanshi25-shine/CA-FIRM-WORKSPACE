@@ -112,11 +112,11 @@ export function DocumentRequestsDirectoryPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-navy">
+          <h1 className="flex items-center gap-2.5 font-display text-2xl sm:text-[28px] sm:leading-tight font-bold tracking-tight text-navy">
             <FolderOpen className="h-6 w-6 text-primary" aria-hidden="true" />
             {isAdmin ? 'Firm Document Requests Monitor' : 'Document Requests'}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1.5 text-[15px] leading-relaxed text-secondary">
             {isAdmin
               ? 'Supervise firm-wide document collection requirements, deadlines, and staff responsibility assignments.'
               : 'Create and manage document requests and checklist requirements for your assigned clients and filings.'}

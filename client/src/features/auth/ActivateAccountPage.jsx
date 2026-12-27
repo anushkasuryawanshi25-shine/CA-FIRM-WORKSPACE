@@ -3,9 +3,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, ShieldCheck, UserCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { activateAccountRequest, validateActivationTokenRequest } from '@/api/auth.api';
+import { BrandMark } from '@/components/common/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -112,19 +113,11 @@ export function ActivateAccountPage() {
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4 py-10">
-      <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
-          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="font-display text-base font-bold text-navy tracking-tight">CA Practice Hub</p>
-          <p className="text-xs text-slate-500">Account Activation</p>
-        </div>
-      </div>
+      <BrandMark tone="light" size="md" className="mb-6" />
 
-      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6 sm:p-8 shadow-card">
+      <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 sm:p-8 shadow-card">
         {checking ? (
-          <LoadingState rows={3} className="border-0 p-0" />
+          <LoadingState rows={3} className="border-0 p-0 shadow-none" />
         ) : checkError ? (
           <ErrorState title="Verification Error" message={checkError} onRetry={verifyToken} />
         ) : activated ? (
@@ -132,8 +125,8 @@ export function ActivateAccountPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success">
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h1 className="font-display text-xl font-bold text-navy">Account Activated</h1>
-            <p className="text-sm text-slate-600">
+            <h1 className="font-display text-2xl font-bold text-navy">Account Activated</h1>
+            <p className="text-[15px] leading-relaxed text-body">
               Your password has been set and your account is now active. You can sign in to your workspace.
             </p>
             <Button asChild variant="primary" size="lg" className="w-full">
@@ -147,9 +140,9 @@ export function ActivateAccountPage() {
             </div>
             <div>
               <StatusBadge variant="danger">{tokenInfo?.status || 'INVALID'}</StatusBadge>
-              <h1 className="mt-3 font-display text-xl font-bold text-navy">Activation Link Unavailable</h1>
+              <h1 className="mt-3 font-display text-2xl font-bold text-navy">Activation Link Unavailable</h1>
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="text-[15px] leading-relaxed text-body">
               {tokenInfo?.message || 'This activation link is invalid or has expired.'}
             </p>
             <Button asChild variant="outline" size="md" className="w-full">
@@ -160,13 +153,13 @@ export function ActivateAccountPage() {
           <>
             <div className="mb-5">
               <div className="flex items-center justify-between gap-2">
-                <h1 className="font-display text-xl font-bold tracking-tight text-navy">Activate Your Account</h1>
+                <h1 className="font-display text-2xl font-bold tracking-tight text-navy">Activate Your Account</h1>
                 <StatusBadge variant="primary">{tokenInfo.account?.role}</StatusBadge>
               </div>
-              <p className="mt-1.5 text-sm text-slate-500">
+              <p className="mt-1.5 text-[15px] leading-relaxed text-secondary">
                 Set a strong password to complete onboarding for{' '}
-                <span className="font-medium text-navy">{tokenInfo.account?.fullName}</span> (
-                <span className="font-mono text-xs">{tokenInfo.account?.maskedEmail}</span>).
+                <span className="font-semibold text-navy">{tokenInfo.account?.fullName}</span> (
+                <span className="font-mono text-sm">{tokenInfo.account?.maskedEmail}</span>).
               </p>
             </div>
 

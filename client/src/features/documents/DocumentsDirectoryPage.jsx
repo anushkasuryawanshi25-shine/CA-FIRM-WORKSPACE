@@ -147,11 +147,11 @@ export function DocumentsDirectoryPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-navy flex items-center gap-2">
+          <h1 className="font-display text-2xl sm:text-[28px] sm:leading-tight font-bold tracking-tight text-navy flex items-center gap-2.5">
             <FolderArchive className="h-6 w-6 text-primary" aria-hidden="true" />
             {isAdmin ? 'Firm Document Vault' : 'Document Vault & Review Queue'}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1.5 text-[15px] leading-relaxed text-secondary">
             {isAdmin
               ? 'Monitor all firm-wide uploaded documents, review workloads, versions, and authorized downloads.'
               : 'Browse authorized client documents, filter pending verification queues, and manage standalone vault files.'}
@@ -175,32 +175,40 @@ export function DocumentsDirectoryPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Logical Documents</p>
-            <p className="mt-1 font-display text-2xl font-bold text-navy tabular-nums">{counts.total}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Logical Documents</p>
+            <p className="mt-1.5 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
+              {counts.total}
+            </p>
+            <p className="mt-1 text-[13px] text-secondary tabular-nums">
               {counts.totalVersions} total stored versions
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pending Verification</p>
-            <p className="mt-1 font-display text-2xl font-bold text-teal tabular-nums">{counts.pendingReview}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Submitted, Resubmitted &amp; Under Review</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Pending Verification</p>
+            <p className="mt-1.5 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-teal tabular-nums">
+              {counts.pendingReview}
+            </p>
+            <p className="mt-1 text-[13px] text-secondary">Submitted, Resubmitted &amp; Under Review</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Correction Required</p>
-            <p className="mt-1 font-display text-2xl font-bold text-danger tabular-nums">{counts.correctionRequired}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Awaiting client or offline resubmission</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Correction Required</p>
+            <p className="mt-1.5 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-danger tabular-nums">
+              {counts.correctionRequired}
+            </p>
+            <p className="mt-1 text-[13px] text-secondary">Awaiting client or offline resubmission</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Standalone Vault</p>
-            <p className="mt-1 font-display text-2xl font-bold text-navy tabular-nums">{counts.standalone}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">{counts.accepted} request items accepted</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Standalone Vault</p>
+            <p className="mt-1.5 font-display text-[28px] sm:text-[30px] leading-tight font-bold text-navy tabular-nums">
+              {counts.standalone}
+            </p>
+            <p className="mt-1 text-[13px] text-secondary tabular-nums">{counts.accepted} request items accepted</p>
           </CardContent>
         </Card>
       </div>
@@ -210,11 +218,11 @@ export function DocumentsDirectoryPage() {
           e.preventDefault();
           filters.submitSearch();
         }}
-        className="space-y-3 rounded-lg border border-line bg-surface p-3.5"
+        className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card"
       >
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" aria-hidden="true" />
             <Input
               ref={searchInputRef}
               type="text"
@@ -228,10 +236,10 @@ export function DocumentsDirectoryPage() {
               <button
                 type="button"
                 onClick={() => filters.setSearchInput('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary hover:text-navy"
                 aria-label="Clear search text"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>

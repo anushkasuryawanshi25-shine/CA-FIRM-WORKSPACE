@@ -1,8 +1,8 @@
-# Digital Document and Filing Tracking System for CA Firms
+# CA Nexus — Digital Document and Filing Tracking System for CA Firms
 
-A centralized, secure operations workspace for Chartered Accountancy (CA) firms to manage clients, staff assignments, document collection and verification, filing lifecycles, statutory deadlines, recurring compliance schedules, notifications, analytics, and audit trails.
+**CA Nexus (*One Platform. Connected Practice*)** is a centralized, secure operations workspace for Chartered Accountancy (CA) firms to manage clients, staff assignments, document collection and verification, filing lifecycles, statutory deadlines, recurring compliance schedules, notifications, analytics, and audit trails.
 
-> **Current Stage**: **Phase 4 COMPLETED (`Phases 4A–4D` Complete — Phase 4BCD Published on `main`)** — **`551/551`** distinct automated checks passing (**`119/119`** backend mocked/unit across `25` files, **`42/42`** isolated live MySQL across `8` files, **`74/74`** frontend JSDOM across `11` files, and reconciled **`316/316`** Postman/Newman Folders `01–11` collection assertions [`319/319` total assertions incl. `3` Folder `03` harness checks]); **`1,878`-module** Vite production build passed; owner-confirmed manual desktop acceptance + non-destructive live MySQL & private storage integrity checks recorded. Next Phase: **Phase 5 — Automation, Calendar & Communication (`NOT STARTED`)**.
+> **Current Stage**: **Phase 4 COMPLETED (`Phases 4A–4D` Complete)** with **`2026-12-27` UI/UX & One-Click Windows Local Launcher Refinements** — Backend **`119/119`** (`25` files) and Frontend JSDOM **`76/76`** (`11` files) verified today, Vite production build **`1,882` modules** passed; Isolated Live MySQL **`42/42`** (`8` files) and Newman API assertions **`316/316`** (`01–11`) verified at Phase 4BCD closure (zero backend/schema changes since closure). Next Phase: **Phase 5 — Automation, Calendar & Communication (`NOT STARTED`)**. *(The one-click Windows launcher automates local startup and browser opening only; it does not deploy or host the application online.)*
 
 ---
 
@@ -60,7 +60,7 @@ A centralized, secure operations workspace for Chartered Accountancy (CA) firms 
      - `ADMIN_INIT_NAME`, `ADMIN_INIT_EMAIL`, `ADMIN_INIT_PASSWORD` *(optional non-TTY bootstrap inputs for `init-admin`; leave blank in files)*
    - **Client `client/.env` settings**:
      - `VITE_API_BASE_URL=http://localhost:5000/api/v1`
-     - `VITE_APP_NAME="CA Firm Workspace"`
+     - `VITE_APP_NAME="CA Firm Workspace"` *(retained env key; UI brand identity renders **CA Nexus** — *"One Platform. Connected Practice"* via `client/src/config/branding.js` and `client/index.html`)*
    - **Email Delivery vs. Development Outbox (`SMTP` Currently Not Configured)**:
      - **SMTP is not configured** in the default environment (`EMAIL_PROVIDER=none`) and `nodemailer` is not installed in `server/package.json`. Activation invitations and password recovery links are instead captured in an in-memory, `ADMIN`-authenticated **Development Outbox** (`GET /api/v1/dev/outbox`, strictly disabled when `NODE_ENV=production`).
      - To enable real SMTP email delivery later, install `nodemailer` in `server/` (`npm --prefix server install nodemailer`) and configure `EMAIL_PROVIDER="smtp"`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` in `server/.env`.
@@ -114,6 +114,27 @@ npm --prefix server run recover-admin-password
 ---
 
 ## Running the Application
+
+### Option 1: One-Click Windows Local Launcher *(Recommended for Windows Local Development)*
+> **Scope Clarification**: `Start_CA_Nexus.bat`, `Stop_CA_Nexus.bat`, and `scripts/launcher/ca-nexus-launcher.mjs` automate **local development startup and browser launch on Windows only** — they do **not** deploy, containerize, or expose the application online.
+
+1. **Prerequisites**: Ensure Node.js, npm, installed `server/node_modules` and `client/node_modules`, configured `server/.env` and `client/.env`, and a running local MySQL service matching `DATABASE_URL` (default `127.0.0.1:3306`) are present.
+2. **Launch from File Explorer or Shortcut**:
+   - Double-click **`Start_CA_Nexus.bat`** in the project root directory (or right-click `Start_CA_Nexus.bat` → **Show more options / Send to → Desktop (create shortcut)** for a one-click Desktop shortcut; you can optionally create a shortcut to `Stop_CA_Nexus.bat` as well).
+   - The launcher executes 5 automated steps (`[1/5]`–`[5/5]`):
+     - `[1/5]` Verifies Node.js, npm, workspace directories, `node_modules`, `server/.env`, and `client/.env`.
+     - `[2/5]` Probes local MySQL TCP reachability (`DATABASE_URL` host/port checked without printing credentials).
+     - `[3/5]` Checks configured backend (`5000`) and frontend (`5173`) ports: reuses already-healthy CA Nexus instances if active, fails safely if occupied by unrelated processes, or launches detached background processes writing logs to `logs/backend.log`, `logs/frontend.log`, and tracked PID state to `logs/ca-nexus-pids.json` (excluded from Git via `.gitignore`).
+     - `[4/5]` Polls `/api/v1/health/ready` (`HTTP 200` + `database: "connected"`) and Vite frontend readiness (`http://localhost:5173`).
+     - `[5/5]` Opens the application automatically in your default Windows browser (`http://localhost:5173`).
+3. **Safe Shutdown**:
+   - Double-click **`Stop_CA_Nexus.bat`** in the project root to stop only the tracked CA Nexus backend/frontend process trees cleanly while leaving MySQL and unrelated Node.js processes running.
+4. **Common Launcher Troubleshooting**:
+   - **MySQL connection refused**: Start the Windows `MySQL80` service (`services.msc` or `net start MySQL80` as Administrator) and re-run `Start_CA_Nexus.bat`.
+   - **Missing dependencies or `.env` files**: Run `npm --prefix server install` / `npm --prefix client install` and copy `.env.example` files as documented above.
+   - **Port already in use by another app**: Stop the conflicting process on `5000` or `5173` (or run `Stop_CA_Nexus.bat` if a previous launcher run stopped abnormally), then inspect `logs/backend.log` or `logs/frontend.log` if startup fails.
+
+### Option 2: Manual Terminal Startup
 ```powershell
 # Terminal 1 — Start Backend API (http://localhost:5000)
 npm --prefix server run dev
@@ -139,6 +160,12 @@ npm --prefix client run dev
 - **Phase 3B, Batch 5 (`Integration & Verification`)** *(Complete & Verified)*: Hardened cross-module transactional concurrency and lock hierarchy (`Client -> Service -> ChecklistTemplate -> ClientService -> sorted Users -> sorted StaffProfiles -> ClientAssignments -> Filing -> Task`, with `server/src/utils/prismaErrors.js` strictly matching `P2034` and MySQL `1213`/`1205` lock errors without masking unrelated `P2010` SQL errors); added `checklistTemplateId` drift verification in `createFiling`; implemented Admin-only `CANCELLED -> CREATED` filing reopen recovery automatically clearing ineligible retained `assignedStaffId`/`reviewerAdminId` while preserving eligible assignees and logging history/audit metadata (`clearedAssignedStaffId`, `clearedReviewerAdminId`); added uniform `403 FORBIDDEN` existence hiding across non-`ADMIN` endpoints; scoped `STAFF` service `activeEnrollmentsCount` (omitting totals) and filtered `INACTIVE` client assignments on `getStaffById`; enabled deactivated-service checklist metadata edits (`200`); exposed `hasPassword` on user DTOs with passwordless `PENDING_ACTIVATION` restore (**Restore Pending**) & `ACTIVE` guard (`400 PENDING_ACTIVATION_REQUIRED`); mounted `ClientTasksSection` (`ClientDetailsPage.jsx`) and non-blocking `FilingTaskAdvisory` banners (preserving strictly independent filing/task lifecycles); added centralized cross-module query invalidation (`client/src/api/invalidation.js`); fixed `TaskToolbar` `Clear Filters`, normalized `apiClient` stale-conflict error extraction, `STAFF` `/services` active filter, `ONBOARDING` filing creation eligibility, `INACTIVE` client disables/notices, clickable client/service navigation links, multi-client `ClientPortalFilingsPage` Organization selector/column, and minimal `ClientShell` mobile menu toggle; added Newman Folder `09. Phase 3B End-to-End Integration` (`35/35`) and resolved the pre-existing Folder `04` `const data` Newman notice (`19/19`).
 - **Phase 4A (`Document Requests & Requirements`)** *(Complete & Verified)*: Incremental migration (`20261218000000_add_document_request_ownership_and_item_snapshots`) adding `DocumentRequest.{assignedStaffId, checklistTemplateId, cancelledAt}` and `RequestItem.{acceptedFormats, maxFileSizeMb, dueDate}` plus indexes; `STAFF`-authored General Client & self-assigned Filing-Specific document requests (`1–50` items, at least `1` mandatory, `item.dueDate <= parent dueDate`, normalized whitelisted formats, `maxFileSizeMb <= 15`, ordered `sortOrder 0..n-1`); checklist-derived snapshots preserving immutable specs (`checklistItemId`, preventing duplicate active `checklistItemId` items per filing `409 DUPLICATE_FILING_CHECKLIST_ITEMS`); authoritative filing responsibility sync across assignment, unassignment, and `CANCELLED -> CREATED` reopen (`FILING_REASSIGNMENT`, `FILING_UNASSIGNMENT`, `FILING_REOPEN_AUTO_CLEAR`); controlled Admin `FILING_SYNC_RECOVERY` (**Sync to Filing Assignee**) & General request reassignment (`ADMIN` denied routine creation/edits `403`, exceptional cancel only on `INACTIVE` client, closed filing, or zero eligible staff); active non-terminal (`OPEN`, `PARTIALLY_SUBMITTED`, `UNDER_REVIEW`) directory & contextual requirement counts excluding `CANCELLED`/`COMPLETED` requests (**Active Requirements** card & badge); sanitized audit history; strict `CLIENT` DTO/portal redaction; Admin/Staff/Client Portal UI & Client/Filing sections; checklist loading (`data.templates`, empty template exclusion, distinct loading/error/empty states); and Newman Folder `10` (`49/49`).
 - **Phase 4BCD (`Document Uploads, Verification, Vault & Integration`)** *(Complete & Verified)*: Incremental migration (`20261218100000_add_document_lifecycle_constraints_and_timestamps`) adding `DocumentRequest.{completedAt, completedById, waiverDetails}`, `Document.UNIQUE(requestItemId)`, and `DocumentReview.(documentVersionId, reviewedAt)` index; pre-upload Multer authorization middleware & temp cleanup handlers; 4-layer file validation (`server/src/services/fileValidation.service.js`: extension whitelist across `pdf/jpg/jpeg/png/xlsx/xls/csv/docx/doc/txt`, executable/macro/SVG/HTML/archive blocking, compatible MIME check, magic-byte & OOXML archive bomb/active-entry bounds, `scanStagedFileHook()` explicitly reporting `NOT_SCANNED_AV_NOT_CONFIGURED`); atomic private UUID promotion (`server/src/services/storage.service.js`) under `STORAGE_DIR` (`tmp/`, `documents/`, `acknowledgements/` never statically served); SHA-256 duplicate flagging (`isDuplicateHash`, `duplicateOfVersionId`); item fulfillment & correction resubmission (`REQUESTED -> SUBMITTED`, `CORRECTION_REQUIRED -> RESUBMITTED`) supporting linked `CLIENT` uploads and responsible `STAFF` `STAFF_OFFLINE_UPLOAD`; responsible `STAFF`-only verification (`UNDER_REVIEW`, `ACCEPTED`, `CORRECTION_REQUIRED` with `remarks >= 5` chars) preserving immutable `DocumentVersion` history (`1..N`, single `isCurrent`); auto-recomputed parent request status (`OPEN` / `PARTIALLY_SUBMITTED` / `UNDER_REVIEW` / `AUTO` `COMPLETED`) plus explicit `STAFF` closure waiving optional/non-mandatory items (`EXPLICIT_STAFF` `POST .../complete`); standalone Document Vault (`POST /documents`, `POST /documents/:id/versions`) with redacted `CLIENT` DTOs; role-scoped workspace `/api/v1/documents/summary`, non-blocking `computeFilingDocumentAdvisory` warnings (`FilingDocumentAdvisory` on `FilingDetailsPage` & `FilingTransitionDialog`), rate-limited streaming downloads (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`), Admin/Staff/Client Portal vault & review UIs (`/admin/documents*`, `/staff/documents*`, `/client/documents*`), and Newman Folder `11` (`37/37`).
+- **Post-Phase 4 UI/UX & Windows Local Launcher Refinements (`2026-12-27`)**:
+  - **CA Nexus Brand Identity**: Standardized `"CA Nexus"` branding and `"One Platform. Connected Practice"` tagline across `client/src/config/branding.js`, `BrandMark.jsx`, `client/index.html`, auth pages (`LoginPage`, `ActivateAccountPage`, `ForgotPasswordPage`, `ResetPasswordPage`, `SessionInitScreen`), and workspace sidebars.
+  - **Redesigned Split-Screen Login Page**: Stationary desktop branding panel (`LoginPage.jsx` `55fr / 45fr` split, dark-navy gradient + dot-grid background) featuring the crisp `LoginEcosystemIllustration.jsx` diagram (`Client Management`, `Document Management`, `Filing Management`, `Security & Audit` connected around central `CA Nexus`), implemented 2x2 capability highlights, and independently centered scrollable sign-in panel.
+  - **Unified Fixed-Sidebar Workspaces (`ADMIN`, `STAFF`, `CLIENT`)**: Consolidated all three roles onto `WorkspaceShell.jsx` (`ClientShell.jsx` now delegates to `WorkspaceShell`) with a fixed `#111827` `276px` sidebar, independent nav and `<main>` scrolling (`h-screen overflow-hidden`), clean top workspace bar (role icon + workspace/section title on left; user initials avatar, name, single role badge, and Sign Out button on right), and decluttered compact `DashboardHeader.jsx` (`"Workspace Overview"` eyebrow, indigo accent bar, redundant dashboard route links removed, `Revoke All Sessions` moved inside `Session & Security Controls`).
+  - **Typography, Contrast & Form Alignments**: Unified `Inter` typography, explicit light/dark surface CSS variables (`#F8FAFC` canvas, `#FFFFFF` cards, `#111827` dark sidebars, `#475569` WCAG AA light-surface secondary text, `#CBD5E1` visible borders), sharper badge/table/dialog styling, and vertically aligned search icons & metric cards across Admin, Staff, and Client Portal views.
+  - **One-Click Windows Launcher**: Added `Start_CA_Nexus.bat`, `Stop_CA_Nexus.bat`, and `scripts/launcher/ca-nexus-launcher.mjs` for automated local Windows startup, prerequisite/MySQL readiness checks, log capture under `logs/`, browser launch, and safe process-tree shutdown (local development convenience only; no backend API, RBAC, or schema changes).
 - **Next Development Phase**: **Phase 5 — Automation, Calendar & Communication** (`node-cron` recurring filing generator, `FilingAcknowledgement` gate, FullCalendar compliance calendar, `Comment` threads, persistent `Notification` center), followed by **Phases 6–8**.
 
 ### Role-Based Access & Frontend Routes
@@ -291,21 +318,21 @@ For real-MySQL concurrency & transaction rollback tests without touching `ca_fir
 - **Live MySQL Concurrency Coverage Verified (`42/42` tests passed across `8` files)**:
   - **Batch 1–5 (`30/30` passed across `6` files)** + **Phase 4A (`6/6` passed in `document-requests.mysql.test.js`)** + **Phase 4BCD (`6/6` passed in `documents-lifecycle.mysql.test.js`)**: Covers all Phase 3B–4A scenarios plus concurrent duplicate initial item uploads preventing duplicate logical `Document` rows with zero orphan temp/final files, concurrent `ACCEPTED` vs `CORRECTION_REQUIRED` review races & sequential resubmissions, concurrent staff suspension/reassignment/client deactivation/cancellation while preserving uploaded versions, concurrent standalone version collisions (`expectedCurrentVersionNumber`) guaranteeing contiguous `1..N` versions, stale review conflict rejection & concurrent completion races, and live cancellation/item edit/archival/`ON_HOLD` races against uploads (`0` leftover rows).
 
-### Automated Test & Build Commands (`551/551` Distinct Automated Checks Passed; `554/554` Incl. Folder `03` Harness)
+### Automated Test & Build Commands (`195/195` Re-Verified Today; `42/42` MySQL & `316/316` Newman Verified at Phase 4BCD Closure)
 ```powershell
 # Run backend unit & stateful mocked-Prisma integration tests (25/25 files, 119/119 passing; excludes tests/mysql/**)
 npm --prefix server test
 
-# Run isolated live MySQL concurrency & transaction tests (8/8 files, 42/42 passing against ca_firm_workspace_test)
+# Run isolated live MySQL concurrency & transaction tests (8/8 files, 42/42 passing at Phase 4BCD closure on ca_firm_workspace_test)
 npm --prefix server run test:mysql
 
-# Run frontend unit, SSR & JSDOM interaction/focus/layout/integration regression tests (11/11 files, 74/74 passing)
+# Run frontend unit, SSR & JSDOM interaction/focus/layout/integration regression tests (11/11 files, 76/76 passing)
 npm --prefix client test
 
-# Build frontend production bundle (1,878 modules compiled cleanly)
+# Build frontend production bundle (1,882 modules compiled cleanly)
 npm --prefix client run build
 
-# Automated Newman API acceptance against ca_firm_workspace_test (Folders 01–11: 316/316 collection assertions passed)
+# Automated Newman API acceptance against ca_firm_workspace_test (Folders 01–11: 316/316 collection assertions verified at Phase 4BCD closure)
 ```
 
 ---

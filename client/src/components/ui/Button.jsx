@@ -5,20 +5,20 @@ import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-white hover:bg-primary-hover shadow-sm',
-        secondary: 'bg-navy text-white hover:bg-navy-light shadow-sm',
-        outline: 'border border-line bg-surface text-navy hover:bg-slate-50',
-        ghost: 'text-slate-700 hover:bg-slate-100 hover:text-navy',
-        danger: 'bg-danger text-white hover:bg-red-700 shadow-sm',
+        primary: 'bg-[#4F46E5] text-white hover:bg-[#4338CA] shadow-sm',
+        secondary: 'bg-[#0F172A] text-white hover:bg-[#1E293B] shadow-sm',
+        outline: 'border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-slate-50 hover:border-slate-400',
+        ghost: 'text-[#334155] hover:bg-slate-100 hover:text-[#0F172A]',
+        danger: 'bg-[#DC2626] text-white hover:bg-red-700 shadow-sm',
       },
       size: {
-        sm: 'h-8 px-3 text-xs',
-        md: 'h-9 px-4 text-sm',
-        lg: 'h-10 px-5 text-sm',
+        sm: 'h-8 px-3 text-[13px] font-medium',
+        md: 'h-10 px-4 text-sm font-semibold',
+        lg: 'h-11 px-5 text-[15px] font-semibold',
       },
     },
     defaultVariants: {

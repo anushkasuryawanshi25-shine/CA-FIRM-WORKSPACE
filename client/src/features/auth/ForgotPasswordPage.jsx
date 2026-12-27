@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, Mail, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
 import { forgotPasswordRequest } from '@/api/auth.api';
+import { BrandMark } from '@/components/common/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { FormField, Input } from '@/components/ui/Input';
 
@@ -40,20 +41,12 @@ export function ForgotPasswordPage() {
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4 py-10">
-      <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
-          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="font-display text-base font-bold text-navy tracking-tight">CA Practice Hub</p>
-          <p className="text-xs text-slate-500">Password Recovery</p>
-        </div>
-      </div>
+      <BrandMark tone="light" size="md" className="mb-6" />
 
-      <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6 sm:p-8 shadow-card">
+      <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 sm:p-8 shadow-card">
         <div className="mb-6">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-navy">Forgot password</h1>
-          <p className="mt-1.5 text-sm text-slate-500">
+          <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-navy">Forgot password</h1>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-secondary">
             Enter your registered email address to request a single-use password reset link.
           </p>
         </div>
@@ -61,14 +54,14 @@ export function ForgotPasswordPage() {
         {submittedMessage ? (
           <div className="space-y-4">
             <div
-              className="flex items-start gap-2.5 rounded-md border border-green-200 bg-success-soft/70 px-3.5 py-3 text-xs text-green-950"
+              className="flex items-start gap-2.5 rounded-md border border-emerald-200 bg-success-soft px-3.5 py-3 text-sm text-navy"
               role="status"
             >
               <CheckCircle2 className="h-4 w-4 shrink-0 text-success mt-0.5" aria-hidden="true" />
               <div className="space-y-1">
                 <p className="font-medium">{submittedMessage}</p>
                 {import.meta.env.DEV && (
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-[13px] text-secondary">
                     Development note: When no SMTP provider is configured, an Administrator can inspect generated
                     recovery links in the secured Development Outbox inside User Management.
                   </p>

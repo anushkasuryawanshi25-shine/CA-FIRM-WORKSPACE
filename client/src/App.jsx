@@ -146,6 +146,9 @@ export default function App() {
             position="top-right"
             offset={{ top: 68, right: 20 }}
             mobileOffset={{ top: 64, right: 12 }}
+            toastOptions={{
+              className: 'font-sans text-sm border border-line shadow-elevated',
+            }}
             richColors
             closeButton
           />

@@ -73,10 +73,15 @@ describe('Phase 3B Batch 2 — Client-Service Enrollment Frontend Regression Tes
 
     const shellHtml = renderWithQueryClient(<ClientShell />, { initialEntries: ['/client/services'] });
     expect(shellHtml).toContain('href="/client/services"');
+    expect(shellHtml).toContain('Client Compliance Portal');
     expect(shellHtml).toContain('Enrolled Services');
 
     const homeHtml = renderWithQueryClient(<ClientPortalHomePage />);
-    expect(homeHtml).toContain('href="/client/services"');
+    expect(homeHtml).toContain('Welcome back, Client User');
+    expect(homeHtml).not.toContain('href="/client/services"');
+    expect(homeHtml).not.toContain('href="/client/profile"');
+    expect(homeHtml).not.toContain('href="/client/filings"');
+    expect(homeHtml).not.toContain('href="/change-password"');
   });
 
   it('renders ClientEnrolledServicesSection with effective eligibility badges, Admin mutations, and Staff read-only mode', () => {

@@ -20,7 +20,7 @@ export function ClientPortalProfilePage() {
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-navy">My Organization Profile</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Verified business and registration details linked to your CA Practice Hub portal account.
+          Verified business and registration details linked to your CA Nexus portal account.
         </p>
       </div>
 

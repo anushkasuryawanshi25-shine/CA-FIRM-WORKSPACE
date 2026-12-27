@@ -51,16 +51,16 @@ export function FilingSummaryCards({ counts, countsScope, role = 'ADMIN' }) {
       >
         {defs.map((card) => (
           <Card key={card.key}>
-            <CardContent className="p-3.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{card.label}</p>
-              <p className={cn('mt-1 text-xl font-bold tabular-nums', card.tone)}>
+            <CardContent className="p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-secondary">{card.label}</p>
+              <p className={cn('mt-1.5 font-display text-2xl sm:text-[28px] leading-tight font-bold tabular-nums', card.tone)}>
                 {Number(safeCounts[card.key] ?? 0)}
               </p>
             </CardContent>
           </Card>
         ))}
       </div>
-      <p className="text-[11px] text-slate-500">{scopeText}</p>
+      <p className="text-[13px] text-secondary">{scopeText}</p>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 # Development Status (`DEVELOPMENT_STATUS.md`)
 
-**Project**: Digital Document and Filing Tracking System for CA Firms
-**Last Updated**: 2026-12-18
-**Current Stage**: **Phase 4 COMPLETED (`Phase 4A–4D` Consolidated & Published on `main`)** | **Next Phase**: **Phase 5 — Automation, Calendar & Communication (`NOT STARTED`)**
+**Project**: CA Nexus — Digital Document and Filing Tracking System for CA Firms
+**Last Updated**: 2026-12-27
+**Current Stage**: **Phase 4 COMPLETED (`Phase 4A–4D` Consolidated & Published on `main`) + UI/UX & Local Windows Launcher Refinements (`2026-12-27`)** | **Next Phase**: **Phase 5 — Automation, Calendar & Communication (`NOT STARTED`)**
 
 ---
 
@@ -312,4 +312,18 @@
   | Non-Blocking Filing Document Advisory & UI Cache Refetch (4D) | Implemented and Tested | `computeFilingDocumentAdvisory`, `FilingDocumentAdvisory.jsx`, `staleTime: 0` + Refresh controls, `phase4bcd-documents.test.jsx` |
   | Malware / Antivirus Scanner Hook (4B Hook Boundary) | Deferred Beyond Phase 4 | `scanStagedFileHook()` intentionally records `NOT_SCANNED_AV_NOT_CONFIGURED`; external AV integration deferred to Phase 8 (`fileValidation.service.js`) |
   | Filing Acknowledgements, Cron Recurring Filings & Notifications | Deferred Beyond Phase 4 | `FilingAcknowledgement`, `node-cron`, FullCalendar, `Comment`, and `Notification` explicitly scheduled for Phase 5 |
-  | Tablet/Mobile Visual Responsive QA & Browser Chromium E2E | Deferred Beyond Phase 4 | Desktop acceptance confirmed primary; responsive visual audit deferred to Phase 7 and Playwright/Chromium E2E to Phase 8 |
+  | Tax/ROC E-Filing Portal Integration | Deferred Beyond Phase 4 | Permanently excluded from automated submission (`filedAt` remains manual firm tracking) |
+
+---
+
+## 11. Post-Phase 4 UI/UX & One-Click Windows Launcher Refinements (2026-12-27)
+- **Milestone Scope**: Frontend visual/layout refinement pass and one-click Windows local development launcher implemented after Phase 4 closure without altering backend APIs, authorization rules, Prisma schema, or Phase 1–4 deliverables (**Phases 1–4 remain Completed; Phase 5 remains Not Started**).
+- **UI/UX Refinements Implemented**:
+  - **Branding (`CA Nexus`)**: Created `client/src/config/branding.js` and `client/src/components/common/BrandMark.jsx` (`CA Nexus` — *"One Platform. Connected Practice"*), updated `client/index.html`, auth views (`LoginPage.jsx`, `ActivateAccountPage.jsx`, `ForgotPasswordPage.jsx`, `ResetPasswordPage.jsx`, `AuthGuards.jsx` `SessionInitScreen`), `ClientPortalProfilePage.jsx`, and workspace sidebars.
+  - **Login Page Redesign**: Split desktop layout (`55fr / 45fr` in `LoginPage.jsx`) with stationary dark-navy `#111827` gradient panel, `LoginEcosystemIllustration.jsx` (`Client Management`, `Document Management`, `Filing Management`, `Security & Audit` connected around `CA Nexus`), crisp opaque card borders, compact 2x2 capability grid, and centered scrollable sign-in panel.
+  - **Unified Three-Role Workspace Layout & Header Declutter**: Consolidated `ClientShell.jsx` onto `WorkspaceShell.jsx` so **ADMIN**, **STAFF**, and **CLIENT** share the fixed `#111827` `276px` sidebar, independent nav/main scrollbars, persistent `h-16` topbar (role icon + workspace/section title on left; initials avatar + name + single role badge + `Sign Out` on right), and compact borderless `DashboardHeader.jsx` (`"Workspace Overview"` eyebrow, `3px` indigo accent, removed redundant dashboard route links, moved `Revoke All Sessions` into `Session & Security Controls`).
+  - **Global Typography, Contrast & Control Alignment**: Standardized `Inter` font stack (`client/tailwind.config.js`, `client/src/index.css`), separated light (`#F8FAFC` / `#FFFFFF` / `#475569` / `#CBD5E1`) and dark (`#111827` / `#1E293B` / `#334155`) tokens, updated `Badge`, `Button`, `Card`, `Dialog`, `Input`, `Table`, `FeedbackStates`, and `Toaster`, and fixed metric cards & search icon alignment across feature directories.
+- **One-Click Windows Local Launcher**:
+  - Added root `Start_CA_Nexus.bat`, `Stop_CA_Nexus.bat`, and `scripts/launcher/ca-nexus-launcher.mjs` (`start` / `stop` modes) for **local Windows execution only** (does not deploy or host the app online).
+  - Performs prerequisite/env checks, MySQL TCP check without leaking credentials, IPv6/IPv4 port checks (reusing healthy CA Nexus processes or blocking unrelated conflicts), detached backend/frontend startup logging to `logs/backend.log`, `logs/frontend.log`, and `logs/ca-nexus-pids.json` (git-ignored), `/api/v1/health/ready` + Vite readiness polling, default browser launch (`http://localhost:5173`), and targeted process-tree termination preserving MySQL and unrelated Node processes.
+- **2026-12-27 Verification Snapshot**: `npm --prefix server test` (`25/25` files, `119/119` tests passed), `npm --prefix client test` (`11/11` files, `76/76` tests passed), `npm --prefix client run build` (`vite v6.4.6`, `1,882` modules transformed cleanly), automated launcher lifecycle tests (`verify-launcher.mjs`), and unchanged backend/database schema & records confirmed.

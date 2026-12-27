@@ -133,23 +133,23 @@ export function StaffManagementPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Matching Staff Profiles</p>
-            <p className="mt-1 font-display text-xl font-bold text-navy tabular-nums">{counts.totalStaff}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Matching Staff Profiles</p>
+            <p className="mt-1.5 font-display text-[28px] leading-tight font-bold text-navy tabular-nums">{counts.totalStaff}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Active Accounts</p>
-            <p className="mt-1 font-display text-xl font-bold text-success tabular-nums">{counts.activeStaff}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Active Accounts</p>
+            <p className="mt-1.5 font-display text-[28px] leading-tight font-bold text-success tabular-nums">{counts.activeStaff}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Available for New Work</p>
-            <p className="mt-1 font-display text-xl font-bold text-teal tabular-nums">{counts.availableStaff}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Available for New Work</p>
+            <p className="mt-1.5 font-display text-[28px] leading-tight font-bold text-teal tabular-nums">{counts.availableStaff}</p>
           </CardContent>
         </Card>
       </div>
@@ -158,7 +158,7 @@ export function StaffManagementPage() {
         <CardContent className="p-4">
           <form onSubmit={handleSearchSubmit} className="grid gap-3 md:grid-cols-12">
             <div className="relative md:col-span-6">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" aria-hidden="true" />
               <Input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}

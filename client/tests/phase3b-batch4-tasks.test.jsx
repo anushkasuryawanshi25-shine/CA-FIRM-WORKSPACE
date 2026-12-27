@@ -383,7 +383,8 @@ describe('Phase 3B Batch 4 — Tasks UI, Integration & Guards', () => {
     const mHome = mountApp(<WorkspaceHomePage />);
     mounted.push(mHome);
     await flushUi();
-    expect(mHome.container.textContent).toContain('internal task tracking are active');
+    expect(mHome.container.textContent).toContain('internal task tracking');
+    expect(mHome.container.textContent).toContain('document collection, verification, and vault');
     mHome.unmount();
 
     // CLIENT blocked on /admin/tasks & /staff/tasks via RoleRoute + redirect allowlist

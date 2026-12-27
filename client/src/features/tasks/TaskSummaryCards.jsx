@@ -42,14 +42,14 @@ export function TaskSummaryCards({ counts = {}, scopeLabel = 'Across accessible 
           <Card key={card.label}>
             <CardContent className="p-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500">{card.label}</p>
-                <p className={`mt-1 font-display text-2xl font-bold tabular-nums ${card.accent}`}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-secondary">{card.label}</p>
+                <p className={`mt-1.5 font-display text-[26px] sm:text-[28px] leading-tight font-bold tabular-nums ${card.accent}`}>
                   {card.value}
                 </p>
-                <p className="mt-1 text-[11px] text-slate-500">{card.helper}</p>
+                <p className="mt-1 text-[13px] leading-snug text-secondary">{card.helper}</p>
               </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
-                <Icon className="h-4 w-4" aria-hidden="true" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-body">
+                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
               </div>
             </CardContent>
           </Card>

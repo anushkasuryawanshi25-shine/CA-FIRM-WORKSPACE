@@ -2,12 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --surface-app: #F8FAFC;
+  --surface-card: #FFFFFF;
+  --surface-dark: #111827;
+  --surface-dark-hover: #1E293B;
+  --surface-accent: #4F46E5;
+  --surface-accent-hover: #4338CA;
+
+  --border-light: #CBD5E1;
+  --border-light-subtle: #E2E8F0;
+  --border-dark: #334155;
+
+  --fg-light-heading: #0F172A;
+  --fg-light-body: #334155;
+  --fg-light-secondary: #475569;
+
+  --fg-dark-heading: #FFFFFF;
+  --fg-dark-body: #E2E8F0;
+  --fg-dark-secondary: #CBD5E1;
+  --fg-dark-muted: #94A3B8;
+}
+
 @layer base {
-  html,
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
-    font-family: 'Inter', system-ui, sans-serif;
-    background-color: #F8FAFC;
-    color: #334155;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    background-color: var(--surface-app);
+    color: var(--fg-light-body);
   }
 
   h1,
@@ -15,11 +45,174 @@
   h3,
   h4,
   .font-display {
-    font-family: 'Manrope', system-ui, sans-serif;
-    color: #0F172A;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
+
+  input,
+  select,
+  textarea {
+    color: var(--fg-light-heading);
+    border-color: var(--border-light);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748B;
+    opacity: 1;
+  }
+
+  main h1 {
+    font-size: clamp(1.625rem, 1.45rem + 0.5vw, 1.875rem);
+    line-height: 1.24;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--fg-light-heading);
+  }
+
+  main h2 {
+    font-size: clamp(1.25rem, 1.15rem + 0.25vw, 1.375rem);
+    line-height: 1.3;
+    font-weight: 600;
+    color: var(--fg-light-heading);
+  }
+}
+
+@layer components {
+  .surface-dark-panel {
+    background-color: var(--surface-dark);
+    color: var(--fg-dark-body);
+    border-color: var(--border-dark);
+  }
+}
+
+/* Light-surface form controls, contrast baselines, and readable micro-text floor across main content and dialogs */
+
+main select,
+[role="dialog"] select {
+  min-height: 2.5rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--fg-light-heading);
+  border-color: var(--border-light);
+}
+
+main textarea,
+[role="dialog"] textarea {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--fg-light-heading);
+  border-color: var(--border-light);
+}
+
+main input:focus-visible,
+main select:focus-visible,
+main textarea:focus-visible,
+[role="dialog"] input:focus-visible,
+[role="dialog"] select:focus-visible,
+[role="dialog"] textarea:focus-visible {
+  outline: 2px solid var(--surface-accent);
+  outline-offset: 1px;
+}
+
+main .text-slate-400:not(.text-white),
+[role="dialog"] .text-slate-400:not(.text-white),
+main .text-slate-500:not(.text-white),
+[role="dialog"] .text-slate-500:not(.text-white) {
+  color: var(--fg-light-secondary);
+}
+
+main .text-slate-600:not(.text-white),
+[role="dialog"] .text-slate-600:not(.text-white) {
+  color: var(--fg-light-body);
+}
+
+main .text-\[10px\],
+[role="dialog"] .text-\[10px\] {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+main .text-\[11px\],
+[role="dialog"] .text-\[11px\] {
+  font-size: 0.78125rem;
+  line-height: 1.45;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes nexus-float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes nexus-float-alt {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes nexus-dash-flow {
+  to {
+    stroke-dashoffset: -30;
+  }
+}
+
+@keyframes nexus-pulse-dot {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes nexus-fade-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nexus-float {
+  animation: nexus-float-slow 7s ease-in-out infinite;
+}
+
+.nexus-float-alt {
+  animation: nexus-float-alt 8s ease-in-out infinite;
+}
+
+.nexus-dash {
+  animation: nexus-dash-flow 3.2s linear infinite;
+}
+
+.nexus-pulse {
+  animation: nexus-pulse-dot 3s ease-in-out infinite;
+}
+
+.nexus-enter {
+  animation: nexus-fade-enter 450ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexus-float,
+  .nexus-float-alt,
+  .nexus-dash,
+  .nexus-pulse,
+  .nexus-enter {
+    animation: none;
+    transform: none;
+  }
 }

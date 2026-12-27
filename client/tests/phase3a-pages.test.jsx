@@ -68,8 +68,15 @@ describe('Phase 3A Frontend Pages, Shells & Redirects Regression Tests', () => {
         <ClientShell />
       </MemoryRouter>
     );
+    expect(clientHtml).toContain('href="/client"');
+    expect(clientHtml).toContain('Client Workspace');
     expect(clientHtml).toContain('href="/client/profile"');
     expect(clientHtml).toContain('My Organization');
+    expect(clientHtml).not.toContain('Staff Directory');
+    expect(clientHtml).not.toContain('User Management');
+    expect(clientHtml).not.toContain('System Diagnostics');
+    expect(clientHtml).not.toContain('href="/admin/tasks"');
+    expect(clientHtml).not.toContain('href="/staff/tasks"');
   });
 
   it('validates Phase 3A redirect paths with strict per-role allowlisting', () => {
@@ -111,12 +118,14 @@ describe('Phase 3A Frontend Pages, Shells & Redirects Regression Tests', () => {
     });
 
     const homeHtml = renderWithQuery(<ClientPortalHomePage />);
-    expect(homeHtml).toContain('Client Compliance Portal');
+    expect(homeHtml).toContain('Welcome back, Client Owner');
     expect(homeHtml).toContain('Linked Client Organization(s)');
     expect(homeHtml).not.toContain('Manage Users');
 
     const profileHtml = renderWithQuery(<ClientPortalProfilePage />);
     expect(profileHtml).toContain('My Organization Profile');
+    expect(profileHtml).toContain('CA Nexus');
+    expect(profileHtml).not.toContain('CA Practice Hub');
   });
 
   it('formats onboardingDate as DD MMM YYYY without timezone shifts and renders Onboarding Date column in ClientsManagementPage', () => {
